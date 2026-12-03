@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { adminApi, type BillingExceptionHistoryItem, type BillingExceptionView } from '../../api/adminApi';
+import { adminApi, type BillingExceptionHistoryItem, type BillingExceptionObligations, type BillingExceptionView } from '../../api/adminApi';
+import ResolutionEvidenceFields from './ResolutionEvidenceFields';
+import { EMPTY_EVIDENCE, evidencePayload, evidenceProblem, hasObligations, type EvidenceState } from './resolutionEvidence';
 import Modal from '../../components/ui/Modal';
 import ModalHeader from '../../components/ui/ModalHeader';
 import { errorMessage, isNotFound } from '../../utils/errorMessage';
@@ -44,6 +46,8 @@ export default function SuperAdminExceptionDetail() {
   const [target, setTarget] = useState('');
   const [resolution, setResolution] = useState('');
   const [formError, setFormError] = useState('');
+  const [obligations, setObligations] = useState<BillingExceptionObligations | null>(null); // AGF D-4
+  const [evidence, setEvidence] = useState<EvidenceState>(EMPTY_EVIDENCE);
 
   const load = useCallback(async () => {
     try {
@@ -64,7 +68,12 @@ export default function SuperAdminExceptionDetail() {
     setTarget(''); // never prefilled (G3-A)
     setResolution('');
     setFormError('');
+    setEvidence(EMPTY_EVIDENCE);
+    setObligations(null);
     setDialog(d);
+    if (d === 'resolve') {
+      adminApi.exceptionObligations(id).then((r) => setObligations(r.data), () => setFormError("Couldn't load what this resolution must account for. Reload and try again."));
+    }
   };
 
   const run = async (action: () => Promise<unknown>, after?: (result: unknown) => void) => {
@@ -108,6 +117,11 @@ export default function SuperAdminExceptionDetail() {
   };
   const resolve = () => {
     if (!resolution || !note.trim()) return setFormError('Choose an outcome and write a note.');
+    if (hasObligations(obligations) && obligations) {
+      const problem = evidenceProblem(obligations, resolution, evidence);
+      if (problem) return setFormError(problem);
+      return void run(() => adminApi.resolveException(v.id, v.rowVersion, resolution, note.trim(), evidencePayload(obligations, resolution, evidence)));
+    }
     void run(() => adminApi.resolveException(v.id, v.rowVersion, resolution, note.trim()));
   };
   const replay = () => void run(() => adminApi.replayException(v.id, v.rowVersion),
@@ -219,10 +233,13 @@ export default function SuperAdminExceptionDetail() {
           </fieldset>
           <label htmlFor="exception-resolution-note" className="mt-3 block text-sm font-medium text-gray-900">Note</label>
           <textarea id="exception-resolution-note" rows={3} value={note} onChange={(e) => setNote(e.target.value)} className={field} maxLength={400} />
+          {obligations && hasObligations(obligations) && (
+            <ResolutionEvidenceFields o={obligations} resolution={resolution} e={evidence} set={(k, val) => setEvidence((s) => ({ ...s, [k]: val }))} />
+          )}
           {formError && <p role="alert" className="mt-2 text-sm text-red-700">{formError}</p>}
           <div className="mt-6 flex justify-end gap-2">
             <button type="button" className={SECONDARY} onClick={() => setDialog(null)} disabled={busy}>Cancel</button>
-            <button type="button" className={PRIMARY} onClick={resolve} disabled={busy}>Resolve</button>
+            <button type="button" className={PRIMARY} onClick={resolve} disabled={busy || !!obligations?.refundInProgress}>Resolve</button>
           </div>
         </div>
       </Modal>

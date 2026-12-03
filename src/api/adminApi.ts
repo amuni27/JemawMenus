@@ -98,6 +98,13 @@ export type PlanPriceCreate = { planCode: MonetizationModel; market: PriceMarket
   providerPriceRef: string | null; validFrom: string | null };
 
 // AGF EX-F (register §91): billing exceptions for the Super Admin; businessId is null for a platform exception
+// AGF D-4 (register §107, §109, §111): what resolving an exception must account for, and the structured evidence it sends
+export type BillingExceptionObligations = { paymentProvider: string | null; refundEvidence: 'STRIPE_REFUND_ID' | 'EXTERNAL_METHOD_AND_REFERENCE';
+  refund: 'NONE' | 'DUE' | 'HOLD'; refundSource: string | null; refundInProgress: boolean; refundedByAgafari: boolean; allowedRefundReasons: string[];
+  expectedInvoice: string | null; cancellation: 'NONE' | 'REVIEW' | 'FORBIDDEN' | 'NOT_FOUND' | 'UNCLASSIFIED'; cancellationReasonCode: string | null;
+  expectedSubscription: string | null; historicalHandBack: boolean; cancellationEvidenceAllowed: boolean; allowedCancellationReasons: string[]; verificationNote: string };
+export type ResolutionEvidence = Partial<Record<'stripeRefundRef' | 'externalRefundMethod' | 'externalRefundReference' | 'stripeInvoiceRef' | 'refundReason'
+  | 'stripeSubscriptionRef' | 'cancelledAt' | 'cancellationReason', string>>;
 export type BillingExceptionSummary = { unresolved: number; open: number; escalated: number; autoHandling: number; overdue: number };
 export type BillingExceptionItem = { id: string; code: string; status: string; businessId: string | null; businessName: string | null; amountMinor: number | null;
   currency: string | null; involvesCustomerFunds: boolean; createdAt: string; dueAt: string | null; overdue: boolean; claimedBy: string | null;
@@ -213,8 +220,9 @@ export const adminApi = {
     adminClient.post<BillingExceptionView>(`/admin/billing/exceptions/${encodeURIComponent(id)}/notes`, { rowVersion, note }),
   escalateException: (id: string, rowVersion: number, reason: string, escalatedTo: string | null) =>
     adminClient.post<BillingExceptionView>(`/admin/billing/exceptions/${encodeURIComponent(id)}/escalate`, { rowVersion, reason, escalatedTo }),
-  resolveException: (id: string, rowVersion: number, resolution: string, note: string) =>
-    adminClient.post<BillingExceptionView>(`/admin/billing/exceptions/${encodeURIComponent(id)}/resolve`, { rowVersion, resolution, note }),
+  exceptionObligations: (id: string) => adminClient.get<BillingExceptionObligations>(`/admin/billing/exceptions/${encodeURIComponent(id)}/obligations`),
+  resolveException: (id: string, rowVersion: number, resolution: string, note: string, evidence?: ResolutionEvidence) =>
+    adminClient.post<BillingExceptionView>(`/admin/billing/exceptions/${encodeURIComponent(id)}/resolve`, { rowVersion, resolution, note, ...(evidence ?? {}) }),
   replayException: (id: string, rowVersion: number) =>
     adminClient.post<{ exception: BillingExceptionView; eventResult: string }>(`/admin/billing/exceptions/${encodeURIComponent(id)}/replay`, { rowVersion }),
 };

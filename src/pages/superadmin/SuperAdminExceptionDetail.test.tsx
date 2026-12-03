@@ -8,9 +8,9 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 // never prefilled or assigned automatically. Nothing here moves money.
 
 const exception = vi.fn(), exceptionHistory = vi.fn(), claimException = vi.fn(), addExceptionNote = vi.fn(), escalateException = vi.fn(),
-    resolveException = vi.fn(), replayException = vi.fn();
+    resolveException = vi.fn(), replayException = vi.fn(), exceptionObligations = vi.fn();
 vi.mock("../../api/adminApi", async (orig) => ({ ...(await orig<typeof import("../../api/adminApi")>()),
-    adminApi: { exception, exceptionHistory, claimException, addExceptionNote, escalateException, resolveException, replayException } }));
+    adminApi: { exception, exceptionHistory, claimException, addExceptionNote, escalateException, resolveException, replayException, exceptionObligations } }));
 
 const { default: SuperAdminExceptionDetail } = await import("./SuperAdminExceptionDetail.tsx");
 
@@ -42,6 +42,11 @@ beforeEach(() => {
     for (const f of [exception, exceptionHistory, claimException, addExceptionNote, escalateException, resolveException, replayException]) f.mockReset();
     exception.mockResolvedValue(view());
     exceptionHistory.mockResolvedValue({ data: history });
+    // AGF D-4: an exception without obligations resolves exactly as before (D-4's own cases: SuperAdminExceptionResolve.test.tsx)
+    exceptionObligations.mockReset();
+    exceptionObligations.mockResolvedValue({ data: { paymentProvider: null, refundEvidence: "EXTERNAL_METHOD_AND_REFERENCE", refund: "NONE", refundSource: null,
+        refundInProgress: false, refundedByAgafari: false, allowedRefundReasons: [], expectedInvoice: null, cancellation: "NONE", cancellationReasonCode: null,
+        expectedSubscription: null, historicalHandBack: false, cancellationEvidenceAllowed: false, allowedCancellationReasons: [], verificationNote: "" } });
     for (const f of [claimException, addExceptionNote, escalateException, resolveException]) f.mockResolvedValue(view({ rowVersion: 5 }));
     replayException.mockResolvedValue({ data: { exception: view({ rowVersion: 5 }).data, eventResult: "QUARANTINED" } });
 });
