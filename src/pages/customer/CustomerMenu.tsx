@@ -200,10 +200,6 @@ const { tenantSlug, itemId } = useParams<{ tenantSlug: string; itemId?: string }
     // when menu changes -> reset category
     useEffect(() => {
         setActiveCategoryId("ALL");
-        // also scroll to top of list area
-        requestAnimationFrame(() => {
-            topSentinelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-        });
     }, [activeMenuId]);
 
     const sortedCategories = useMemo(() => {
@@ -272,6 +268,11 @@ const { tenantSlug, itemId } = useParams<{ tenantSlug: string; itemId?: string }
     function handleSelectMenu(menuId: string) {
         setActiveMenuId(menuId);
         setFilters(NO_FILTERS);
+        if (menuId === activeMenuId) return;
+        // AGF-S2-37: only the guest choosing another menu scrolls to its list; loading the first menu leaves the page at the top
+        requestAnimationFrame(() => {
+            topSentinelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
     }
 
     function scrollToCategory(catId: string | "ALL") {
