@@ -25,9 +25,19 @@ import SuperAdminLogin from "../pages/superadmin/SuperAdminLogin.tsx";
 import SuperAdminLayout from "../pages/superadmin/SuperAdminLayout.tsx";
 import SuperAdminOverview from "../pages/superadmin/SuperAdminOverview.tsx";
 import SuperAdminAuditLog from "../pages/superadmin/SuperAdminAuditLog.tsx";
+import SuperAdminAds from "../pages/superadmin/SuperAdminAds.tsx";
+import SuperAdminRestaurantAds from "../pages/superadmin/SuperAdminRestaurantAds.tsx";
+import RestaurantAdsPage from "../pages/admin/RestaurantAdsPage.tsx";
+import SubscriptionPlansPage from "../pages/admin/SubscriptionPlansPage.tsx";
 import SuperAdminMonetization from "../pages/superadmin/SuperAdminMonetization.tsx";
 import SuperAdminSubscriptions from "../pages/superadmin/SuperAdminSubscriptions.tsx";
 import SuperAdminPlanRequests from "../pages/superadmin/SuperAdminPlanRequests.tsx";
+import CheckoutReturn from "../pages/billing/CheckoutReturn.tsx"; // AGF F4
+import CheckoutCancelled from "../pages/billing/CheckoutCancelled.tsx"; // AGF F4
+import SuperAdminPrices from "../pages/superadmin/SuperAdminPrices.tsx"; // AGF SA-P1
+import SuperAdminExceptions from "../pages/superadmin/SuperAdminExceptions.tsx"; // AGF EX-F
+import SuperAdminExceptionDetail from "../pages/superadmin/SuperAdminExceptionDetail.tsx"; // AGF EX-F
+import SuperAdminPublishingGate from "../pages/superadmin/SuperAdminPublishingGate.tsx"; // AGF FE-4
 
 // The app's route table, in its own module so route tests can use it (AGF-S2-29)
 export const routes: RouteObject[] = [
@@ -64,6 +74,15 @@ export const routes: RouteObject[] = [
                 path: '/auth/register',
                 element: <RegisterWizard/>,
             },
+            // AGF F4 (register §84 D5): where Stripe Checkout returns the owner (the backend's configured success and cancel URLs)
+            {
+                path: '/billing/return',
+                element: <RequireAuth><CheckoutReturn/></RequireAuth>,
+            },
+            {
+                path: '/billing/cancelled',
+                element: <RequireAuth><CheckoutCancelled/></RequireAuth>,
+            },
             // AGF E4-M1: the platform Super Admin console (fixed paths outrank /:tenantSlug)
             {
                 path: '/super-admin/login',
@@ -77,6 +96,12 @@ export const routes: RouteObject[] = [
                     {path: 'monetization', element: <SuperAdminMonetization/>},
                     {path: 'subscriptions', element: <SuperAdminSubscriptions/>},
                     {path: 'plan-requests', element: <SuperAdminPlanRequests/>},
+                    {path: 'prices', element: <SuperAdminPrices/>}, // AGF SA-P1: paid-plan prices
+                    {path: 'exceptions', element: <SuperAdminExceptions/>}, // AGF EX-F
+                    {path: 'exceptions/:id', element: <SuperAdminExceptionDetail/>},
+                    {path: 'ads', element: <SuperAdminAds/>},
+                    {path: 'restaurant-ads', element: <SuperAdminRestaurantAds/>}, // AGF E4-M8
+                    {path: 'publishing-gate', element: <SuperAdminPublishingGate/>}, // AGF FE-4: dry run and sign-off (read only)
                     {path: 'audit', element: <SuperAdminAuditLog/>},
                 ],
             },
@@ -109,6 +134,8 @@ export const routes: RouteObject[] = [
                             {index: true, element: <Dashboard/>},
                             {path: 'qrcode', element: <QRPage/>},
                             {path: 'specials', element: <SpecialsPage/>}, // AGF-S2-25
+                            {path: 'ads', element: <RestaurantAdsPage/>}, // AGF E4-M8: the owner's own ads (Model 3)
+                            {path: 'plans', element: <SubscriptionPlansPage/>}, // ONB Phase 1: Subscription & Plans
                             {
                                 path: 'menus',
                                 children: [

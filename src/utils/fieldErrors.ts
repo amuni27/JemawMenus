@@ -43,7 +43,9 @@ export function useFieldErrors() {
         const next: Record<string, Shown> = {};
         const unknown: string[] = [];
         for (const entry of list as ApiFieldError[]) {
-            const field = typeof entry?.field === "string" ? baseField(entry.field) : "";
+            const named = typeof entry?.field === "string" ? entry.field : "";
+            // AGF-S2-39: a form that names the entry itself ("businessHours[4].endTime") gets the error there
+            const field = Object.prototype.hasOwnProperty.call(submitted, named) ? named : baseField(named);
             const message = typeof entry?.message === "string" && entry.message.trim() ? entry.message : "Invalid value";
             if (field && Object.prototype.hasOwnProperty.call(submitted, field)) {
                 if (!next[field]) next[field] = { message, submitted: asText(submitted[field]) };

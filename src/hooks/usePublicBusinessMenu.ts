@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import publicMenuApi from "../api/publicMenueApi.ts"; // adjust path
 import { errorMessage, isNotFound } from "../utils/errorMessage.ts";
 import type { GuestBusinessInfo } from "../components/menu/GuestInfoPanel";
+import type { SponsoredAd } from "../components/menu/SponsoredSlot";
 
 type Business = {
     id: string;
@@ -48,6 +49,8 @@ type Menu = {
 type BusinessMenuResponse = {
     business: Business;
     menus: Menu[];
+    sponsored?: SponsoredAd; // AGF E4-M7: only for an eligible Model 2 restaurant with ads enabled
+    restaurantAdsNotice?: boolean; // AGF E4-M8: true when restaurant ads apply (Model 3, enabled), for the privacy notice
 };
 
 export function usePublicBusinessMenu(businessId?: string) {
@@ -91,6 +94,8 @@ export function usePublicBusinessMenu(businessId?: string) {
     return {
         business: data?.business,
         menus: data?.menus ?? [],
+        sponsored: data?.sponsored,
+        restaurantAdsNotice: data?.restaurantAdsNotice ?? false,
         loading,
         error,
         notFound,

@@ -9,6 +9,8 @@ import type { Category, MenuItem } from "../types/menu";
 // business profile and registration forms; server messages are kept when there are no field errors.
 
 const listMenuTypes = vi.fn().mockResolvedValue({ data: [{ id: "t1", name: "Lunch" }] });
+// AGF FE-3: menu pages read the plan view (publishAllowed); no network in tests (plans hidden: as before)
+vi.mock("../api/planApi", () => ({ default: { get: () => Promise.resolve({ data: { visible: false } }) } }));
 vi.mock("../api/menuApi", () => ({ default: { listMenuTypes } }));
 const updateBusiness = vi.fn();
 vi.mock("../api/profileApi", () => ({ profileApi: { updateBusiness } }));
@@ -129,6 +131,7 @@ describe("registration", () => {
         typeInto("Google Maps link *", "https://maps.app.goo.gl/AbC123xyz"); // CR1: Ethiopia needs only the link
         fireEvent.click(screen.getByRole("button", { name: /next/i }));
 
+        fireEvent.click(screen.getByRole("checkbox", { name: "Open 24/7" })); // AGF-S2-39: hours are checked before sending
         typeInto("Restaurant short name *", "abol-cafe");
         fireEvent.click(screen.getByRole("button", { name: /complete|finish|create|register/i }));
     }
