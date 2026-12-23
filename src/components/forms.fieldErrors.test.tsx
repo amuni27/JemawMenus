@@ -131,6 +131,7 @@ describe("registration", () => {
         typeInto("Google Maps link *", "https://maps.app.goo.gl/AbC123xyz"); // CR1: Ethiopia needs only the link
         fireEvent.click(screen.getByRole("button", { name: /next/i }));
 
+        fireEvent.click(screen.getByRole("checkbox", { name: "Open 24/7" })); // AGF-S2-39: hours are checked before sending
         typeInto("Restaurant short name *", "abol-cafe");
         fireEvent.click(screen.getByRole("button", { name: /complete|finish|create|register/i }));
     }

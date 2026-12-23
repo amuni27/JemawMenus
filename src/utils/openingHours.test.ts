@@ -107,4 +107,67 @@ describe("openingStatus", () => {
         expect(openingStatus(ny, new Date("2026-07-15T22:00:00Z")).status).toBe("closed");
         expect(openingStatus(phx, new Date("2026-07-15T22:00:00Z")).status).toBe("open");
     });
+
+    // AGF-S2-39 (D5): a shift that started yesterday is named, so the second line never contradicts "Open now"
+    it("names the running shift's own day after midnight", () => {
+        const late = week({ FRIDAY: ["18:00", "02:00"], SATURDAY: ["18:00", "02:00"], SUNDAY: null });
+        const at0100 = openingStatus(biz(late), at("2026-10-25T01:00:00")); // Sunday, a closed day
+        expect(at0100).toEqual({ status: "open", label: "Open now · until 02:00", today: "Saturday 18:00–02:00" });
+        expect(openingStatus(biz(late), at("2026-10-25T01:59:00")).status).toBe("open");
+        expect(openingStatus(biz(late), at("2026-10-25T02:00:00"))).toEqual({
+            status: "closed", label: "Closed today · opens Friday 18:00", today: "Today: closed",
+        });
+        // before midnight the same shift is today's
+        expect(openingStatus(biz(late), at("2026-10-24T23:00:00")).today).toBe("Today 18:00–02:00");
+        // Sunday night runs into Monday, across the end of the week
+        const sunday = week({ SUNDAY: ["18:00", "02:00"] });
+        expect(openingStatus(biz(sunday), at("2026-10-26T01:00:00"))).toEqual({
+            status: "open", label: "Open now · until 02:00", today: "Sunday 18:00–02:00",
+        });
+        expect(openingStatus(biz(sunday), at("2026-10-26T02:00:00")).label).toBe("Closed today · opens Sunday 18:00");
+    });
+
+    it("goes back to today's own hours when yesterday's shift ends", () => {
+        const both = week({ FRIDAY: ["18:00", "02:00"], SATURDAY: ["10:00", "22:00"] });
+        expect(openingStatus(biz(both), at("2026-10-24T01:00:00")).today).toBe("Friday 18:00–02:00");
+        expect(openingStatus(biz(both), at("2026-10-24T02:00:00"))).toEqual({
+            status: "closed", label: "Closed · opens 10:00", today: "Today 10:00–22:00",
+        });
+        const touching = week({ FRIDAY: ["18:00", "02:00"], SATURDAY: ["02:00", "10:00"] });
+        expect(openingStatus(biz(touching), at("2026-10-24T01:00:00")).label).toBe("Open now · until 02:00");
+        expect(openingStatus(biz(touching), at("2026-10-24T02:00:00"))).toEqual({
+            status: "open", label: "Open now · until 10:00", today: "Today 02:00–10:00",
+        });
+    });
+
+    it("closes at midnight", () => {
+        const friday = week({ FRIDAY: ["18:00", "00:00"] });
+        expect(openingStatus(biz(friday), at("2026-10-23T23:59:00"))).toEqual({
+            status: "open", label: "Open now · until midnight", today: "Today 18:00–00:00",
+        });
+        expect(openingStatus(biz(friday), at("2026-10-24T00:00:00")).status).toBe("closed");
+    });
+
+    it("keeps the local closing time in winter and summer, and on the spring change night", () => {
+        const ny = biz(week({ TUESDAY: ["18:00", "02:00"], SATURDAY: ["18:00", "02:30"] }), { timeZone: "America/New_York" });
+        // Wednesday 01:59 and 02:00 in New York: EST in January, EDT in July
+        expect(openingStatus(ny, new Date("2026-01-14T06:59:00Z")).status).toBe("open");
+        expect(openingStatus(ny, new Date("2026-01-14T07:00:00Z")).status).toBe("closed");
+        expect(openingStatus(ny, new Date("2026-07-15T05:59:00Z")).status).toBe("open");
+        expect(openingStatus(ny, new Date("2026-07-15T06:00:00Z")).status).toBe("closed");
+        // 2026-03-08: 02:00 becomes 03:00, so a 02:30 closing is passed at once
+        expect(openingStatus(ny, new Date("2026-03-08T06:59:00Z")).status).toBe("open");
+        expect(openingStatus(ny, new Date("2026-03-08T07:00:00Z")).status).toBe("closed");
+    });
+
+    // PRE-RELEASE REVIEW ITEM (AGF-S2-39 D7, accepted by the PO): this records a known limit, not the ideal behaviour.
+    // On 2026-11-01 New York repeats 01:00–02:00, so a shift ending at 01:30 shows as open again for 30 minutes.
+    it("KNOWN LIMIT (US autumn change): a closing time between 01:00 and 02:00 is passed twice", () => {
+        const ny = biz(week({ SATURDAY: ["18:00", "01:30"] }), { timeZone: "America/New_York" });
+        const status = (utc: string) => openingStatus(ny, new Date(utc)).status;
+        expect(status("2026-11-01T05:29:00Z")).toBe("open");   // 01:29 EDT
+        expect(status("2026-11-01T05:30:00Z")).toBe("closed"); // 01:30 EDT, the real closing
+        expect(status("2026-11-01T06:00:00Z")).toBe("open");   // 01:00 EST, the repeated hour: wrong for 30 minutes
+        expect(status("2026-11-01T06:30:00Z")).toBe("closed"); // 01:30 EST
+    });
 });

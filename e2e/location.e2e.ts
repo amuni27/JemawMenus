@@ -181,6 +181,29 @@ test.describe("J11 registration by country", () => {
             await expect(timed.getByRole("region", { name: "Restaurant information" }).getByText(expected)).toBeVisible();
             await timed.context().close();
         }
+
+        // AGF-S2-39: Tuesday 18:00–02:00 keeps its local closing time after midnight, in winter and summer
+        const late = await request.patch(`/api/business/${businessId}/hours`, {
+            headers: { Authorization: `Bearer ${token}` },
+            data: { open24_7: false, businessHours: ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"].map((day) =>
+                day === "TUESDAY" ? { dayOfWeek: day, isOpen: true, startTime: "18:00", endTime: "02:00" }
+                    : { dayOfWeek: day, isOpen: false, startTime: null, endTime: null }) },
+        });
+        expect(late.ok()).toBe(true);
+        for (const [instant, status, line] of [
+            ["2026-01-14T06:30:00Z", "Open now · until 02:00", "Tuesday 18:00–02:00"], // Wednesday 01:30 EST
+            ["2026-01-14T07:00:00Z", "Closed today · opens Tuesday 18:00", "Today: closed"],
+            ["2026-07-15T05:30:00Z", "Open now · until 02:00", "Tuesday 18:00–02:00"], // Wednesday 01:30 EDT
+            ["2026-07-15T06:00:00Z", "Closed today · opens Tuesday 18:00", "Today: closed"],
+        ] as const) {
+            const timed = await guestPage(browser);
+            await timed.clock.setFixedTime(new Date(instant));
+            await timed.goto(`/${businessId}/menu`);
+            const hoursLine = timed.getByRole("region", { name: "Restaurant information" });
+            await expect(hoursLine.getByText(status, { exact: true })).toBeVisible();
+            await expect(hoursLine.getByText(line, { exact: true })).toBeVisible();
+            await timed.context().close();
+        }
         await context.close();
     });
 });

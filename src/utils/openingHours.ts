@@ -26,7 +26,10 @@ export type OpeningInfo = {
     status: "open" | "closed" | "unknown";
     /** e.g. "Open now · until 22:00"; empty when unknown */
     label: string;
-    /** e.g. "Today 08:00–22:00" or "Today: closed"; null when unknown or 24/7 */
+    /**
+     * e.g. "Today 08:00–22:00" or "Today: closed"; "Saturday 18:00–02:00" while Saturday's shift is still running after
+     * midnight (AGF-S2-39); null when unknown or 24/7
+     */
     today: string | null;
 };
 
@@ -42,7 +45,11 @@ function clock(minuteOfDay: number): string {
     return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 }
 
-/** Day of the week (0 = Monday) and minute of the day at `now` in `timeZone`. */
+/**
+ * Day of the week (0 = Monday) and minute of the day at `now` in `timeZone`.
+ * Known limit, a pre-release review item (AGF-S2-39 D7): in US zones the autumn change repeats 01:00–02:00, so on that one
+ * night a closing time between 01:00 and 02:00 is passed twice and the restaurant shows as open again for up to an hour.
+ */
 function localTime(now: Date, timeZone?: string | null): { day: number; minute: number } {
     let parts: Intl.DateTimeFormatPart[];
     try {
@@ -68,7 +75,7 @@ function intervals(hours: DayHours[]): Interval[] {
         const start = minutes(h.startTime);
         const end = minutes(h.endTime);
         if (day < 0 || !h.isOpen || start === null || end === null) continue;
-        // end <= start: open past midnight (older data; the backend now requires start < end)
+        // end < start: open past midnight (AGF-S2-39); end = start only in older data, read as 24 hours
         const length = end > start ? end - start : end + DAY_MIN - start;
         result.push({ day, start: day * DAY_MIN + start, end: day * DAY_MIN + start + length });
     }
@@ -96,7 +103,13 @@ export function openingStatus(business: OpeningInput, now: Date): OpeningInfo {
     const today = todaySlot ? `Today ${clock(todaySlot.start)}–${clock(todaySlot.end)}` : "Today: closed";
 
     const current = slots.find((s) => (s.start <= m && m < s.end) || (s.start <= m + WEEK_MIN && m + WEEK_MIN < s.end));
-    if (current) return { status: "open", label: `Open now · until ${closingTime(current.end)}`, today };
+    if (current) {
+        return {
+            status: "open",
+            label: `Open now · until ${closingTime(current.end)}`,
+            today: current.day === day ? today : `${DAY_NAMES[current.day]} ${clock(current.start)}–${clock(current.end)}`,
+        };
+    }
 
     const prefix = todaySlot ? "Closed" : "Closed today";
     if (slots.length === 0) return { status: "closed", label: "Closed", today };

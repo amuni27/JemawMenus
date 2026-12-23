@@ -68,4 +68,19 @@ describe("useFieldErrors", () => {
         act(() => result.current.clear());
         expect(result.current.errorFor("price", "-1")).toBeUndefined();
     });
+
+    it("shows an indexed error on its own entry when the form names that entry (AGF-S2-39)", () => {
+        const { result } = renderHook(() => useFieldErrors());
+        let banner: string | null = null;
+        act(() => {
+            banner = result.current.apply(validation400([
+                { field: "businessHours[4].endTime", message: "Enter a closing time for Friday." },
+                { field: "businessHours[9].endTime", message: "Unknown entry" },
+            ]), { businessHours: "week", "businessHours[4].endTime": "week" }, "Failed");
+        });
+        expect(banner).toBeNull();
+        expect(result.current.errorFor("businessHours[4].endTime", "week")).toBe("Enter a closing time for Friday.");
+        expect(result.current.errorFor("businessHours[4].endTime", "changed")).toBeUndefined();
+        expect(result.current.errorFor("businessHours", "week")).toBe("Unknown entry");
+    });
 });

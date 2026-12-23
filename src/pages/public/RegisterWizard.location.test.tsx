@@ -57,6 +57,7 @@ function fillUnitedStates() {
 
 function finish() {
     fireEvent.click(next());
+    fireEvent.click(screen.getByRole("checkbox", { name: "Open 24/7" })); // AGF-S2-39: hours are checked before sending
     typeInto("Restaurant short name *", "abol-cafe");
     fireEvent.click(screen.getByRole("button", { name: /complete|finish|create|register/i }));
 }

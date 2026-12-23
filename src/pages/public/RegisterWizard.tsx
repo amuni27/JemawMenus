@@ -1,4 +1,4 @@
-import {useState} from "react";
+import {useEffect, useRef, useState} from "react";
 import { apiFieldNames, useFieldErrors } from "../../utils/fieldErrors";
 import { isStrongPassword, passwordChecks } from "../../utils/passwordPolicy";
 import { GOOGLE_MAPS_FIND_URL, googleMapsUrlProblem } from "../../utils/googleMapsUrl";
@@ -7,6 +7,8 @@ import { COUNTRIES, type CountryCode, US_STATES, isUsState, isUsZip, phoneMatche
 import AuthLayout from "../../components/auth/AuthLayout";
 import {Input} from "../../components/ui/Input";
 import Button from "../../components/ui/Button";
+import WeekHoursFields from "../../components/account/WeekHoursFields";
+import { type WeekHours, blankWeek, hoursProblems, submittedHours, toApiHours, weekText } from "../../utils/businessHours";
 import WizardStepper from "../../components/wizard/WizardStepper";
 import {useAuth} from "../../app/context/AuthContext";
 import {useToast} from "../../components/ui/ToastContext";
@@ -39,15 +41,9 @@ interface BusinessInfo {
     locationUrl: string; // required for Ethiopia, optional for the United States (CR1)
 }
 
-interface DayHours {
-    enabled: boolean;
-    start: string;
-    end: string;
-}
-
 interface BusinessHours {
     open247: boolean;
-    days: Record<string, DayHours>;
+    days: WeekHours;
 }
 
 interface WizardState {
@@ -106,17 +102,6 @@ const phoneInputClass =
     "w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm " +
     "focus-within:border-blue-500 focus-within:ring-1 focus-within:ring-blue-500";
 
-// ----- Day Mapping (CRITICAL) ---------------------------------------------
-const DAY_MAP: Record<string, string> = {
-    Mon: "MONDAY",
-    Tue: "TUESDAY",
-    Wed: "WEDNESDAY",
-    Thu: "THURSDAY",
-    Fri: "FRIDAY",
-    Sat: "SATURDAY",
-    Sun: "SUNDAY",
-};
-
 // ----- Default State ------------------------------------------------------
 const defaultState: WizardState = {
     personal: {
@@ -139,13 +124,7 @@ const defaultState: WizardState = {
     },
     hours: {
         open247: false,
-        days: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].reduce<Record<string, DayHours>>(
-            (acc, d) => {
-                acc[d] = {enabled: false, start: "02:00", end: "11:00"};
-                return acc;
-            },
-            {}
-        ),
+        days: blankWeek(), // AGF-S2-39: no suggested hours (D4)
     },
     subdomain: "",
 };
@@ -156,8 +135,10 @@ const steps = [{label: "Personal"}, {label: "Business"}, {label: "Hours"}];
 const FIELD_STEP: Record<string, number> = {
     fullName: 0, email: 0, phoneNumber: 0, password: 0,
     country: 1, businessName: 1, businessPhone: 1, streetAddress: 1, city: 1, state: 1, zipcode: 1, timeZone: 1, locationUrl: 1,
-    customSubdomain: 2,
+    customSubdomain: 2, businessHours: 2,
 };
+
+const SHORT_NAME_MESSAGE = "Use 3 to 30 lowercase letters, numbers or single hyphens.";
 
 export default function RegisterWizard() {
     const [step, setStep] = useState(0);
@@ -165,6 +146,8 @@ export default function RegisterWizard() {
     const [error, setError] = useState<string>();
     const [submitting, setSubmitting] = useState(false);
     const serverErrors = useFieldErrors(); // AGF-S2-11
+    const [attempt, setAttempt] = useState(0); // AGF-S2-39: refused "Complete Signup" clicks on the Hours step
+    const shortNameInput = useRef<HTMLInputElement>(null);
 
     const {register, loading} = useAuth();
     const toast = useToast();
@@ -202,22 +185,36 @@ export default function RegisterWizard() {
             return !!b.address.trim() && !!b.city.trim() && isUsState(b.region) && isUsZip(b.postalCode) && isUsZone(b.timeZone);
         }
 
-        if (step === 2) {
-            const sub = data.subdomain.trim().toLowerCase();
-
-            // matches backend: /^[a-z0-9]+(?:-[a-z0-9]+)*$/
-            return sub.length >= 3 && sub.length <= 30 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(sub);
-        }
+        if (step === 2) return validHours() && validShortName();
 
         return false;
     };
+
+    const validHours = () => data.hours.open247 || Object.keys(hoursProblems(data.hours.days)).length === 0;
+
+    const validShortName = () => {
+        const sub = data.subdomain.trim().toLowerCase();
+
+        // matches backend: /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+        return sub.length >= 3 && sub.length <= 30 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(sub);
+    };
+
+    // AGF-S2-39: a refused "Complete Signup" shows every problem on the step and moves to the first. The hours come first
+    // and focus their own field.
+    useEffect(() => {
+        if (attempt > 0 && validHours()) shortNameInput.current?.focus();
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- only on a new attempt, not on every edit
+    }, [attempt]);
 
     const next = () => validateStep() && setStep((s) => Math.min(s + 1, 2));
     const back = () => setStep((s) => Math.max(s - 1, 0));
 
     // ---------- Submit ------------------------------------------------------
     const complete = async () => {
-        if (!validateStep()) return;
+        if (!validateStep()) {
+            setAttempt((n) => n + 1);
+            return;
+        }
 
         setSubmitting(true);
         setError(undefined);
@@ -251,14 +248,7 @@ export default function RegisterWizard() {
 
                 // hours
                 open24_7: h.open247,
-                businessHours: h.open247
-                    ? []
-                    : Object.entries(h.days).map(([day, v]) => ({
-                        dayOfWeek: DAY_MAP[day],
-                        isOpen: v.enabled,
-                        startTime: v.enabled && v.start ? v.start : null,
-                        endTime: v.enabled && v.end ? v.end : null,
-                    })),
+                businessHours: h.open247 ? [] : toApiHours(h.days),
             };
 
             await register(payload);
@@ -273,7 +263,7 @@ export default function RegisterWizard() {
                 fullName: p.fullName.trim(), email: p.email.trim().toLowerCase(), phoneNumber: p.phone.trim(), password: p.password,
                 country: b.country, businessName: b.businessName.trim(), businessPhone: b.businessPhone.trim(), streetAddress: b.address.trim(),
                 city: b.city.trim(), state: b.region.trim(), zipcode: b.postalCode.trim(), timeZone: b.timeZone, locationUrl: b.locationUrl.trim(),
-                customSubdomain: data.subdomain.trim().toLowerCase(),
+                customSubdomain: data.subdomain.trim().toLowerCase(), ...submittedHours(data.hours.days),
             }, "Registration failed");
             const steps = apiFieldNames(err).map((f) => FIELD_STEP[f]).filter((s) => s !== undefined);
             if (steps.length > 0) setStep(Math.min(...steps));
@@ -524,64 +514,22 @@ export default function RegisterWizard() {
                     Open 24/7
                 </label>
 
-                {!h.open247 &&
-                    Object.entries(h.days).map(([day, val]) => (
-                        <div key={day} className="flex items-center gap-3">
-                            <span className="w-14">{day}</span>
-
-                            <input
-                                type="checkbox"
-                                checked={val.enabled}
-                                onChange={(e) => {
-                                    update("hours", {
-                                        ...h,
-                                        days: {
-                                            ...h.days,
-                                            [day]: {...val, enabled: e.target.checked},
-                                        },
-                                    });
-                                }}
-                            />
-
-                            <input
-                                type="time"
-                                value={val.start}
-                                disabled={!val.enabled}
-                                onChange={(e) =>
-                                    update("hours", {
-                                        ...h,
-                                        days: {
-                                            ...h.days,
-                                            [day]: {...val, start: e.target.value},
-                                        },
-                                    })
-                                }
-                            />
-
-                            <span>to</span>
-
-                            <input
-                                type="time"
-                                value={val.end}
-                                disabled={!val.enabled}
-                                onChange={(e) =>
-                                    update("hours", {
-                                        ...h,
-                                        days: {
-                                            ...h.days,
-                                            [day]: {...val, end: e.target.value},
-                                        },
-                                    })
-                                }
-                            />
-                        </div>
-                    ))}
+                {!h.open247 && (
+                    <WeekHoursFields
+                        week={h.days}
+                        onChange={(days) => update("hours", {...h, days})}
+                        attempt={attempt}
+                        serverError={(field) => serverErrors.errorFor(field, weekText(h.days))}
+                    />
+                )}
 
                 <div className="flex items-center gap-2">
                     <Input
+                        ref={shortNameInput}
                         label="Restaurant short name *"
                         value={data.subdomain}
-                        error={serverErrors.errorFor("customSubdomain", data.subdomain.trim().toLowerCase())}
+                        error={serverErrors.errorFor("customSubdomain", data.subdomain.trim().toLowerCase())
+                            ?? (attempt > 0 && !validShortName() ? SHORT_NAME_MESSAGE : undefined)}
                         placeholder="your-restaurant"
                         onChange={(e) => update("subdomain", e.target.value.toLowerCase())}
                     />
@@ -622,7 +570,7 @@ export default function RegisterWizard() {
                             Next
                         </Button>
                     ) : (
-                        <Button onClick={complete} isLoading={submitting} disabled={!validateStep() || loading}>
+                        <Button onClick={complete} isLoading={submitting} disabled={loading}>
                             Complete Signup
                         </Button>
                     )}
