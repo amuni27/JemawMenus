@@ -75,7 +75,12 @@ for (const screen of [
             await page.getByRole("button", { name: new RegExp(`^${other.menu}`) }).click();
             await expect(dish(page, other.dish)).toBeInViewport();
             await expect.poll(() => scrollY(page), "the list start is scrolled to").toBeGreaterThan(0);
-            await expect(information(page)).not.toBeInViewport({ ratio: 1 });
+            // Out of the guest's sight: above the category bar (on a desktop, behind the sticky header; AGF-S2-38)
+            const bar = page.locator("[data-cat-tab]").first().locator("xpath=../..");
+            await expect.poll(async () => {
+                const info = (await information(page).boundingBox())!;
+                return info.y + info.height - (await bar.boundingBox())!.y;
+            }, "the restaurant information is above the list").toBeLessThanOrEqual(0);
         });
     });
 }
