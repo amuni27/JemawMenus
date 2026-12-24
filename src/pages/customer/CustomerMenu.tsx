@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNow } from "../../hooks/useNow";
+import { paletteProps } from "../../utils/menuPalettes";
+import "../../components/menu/menuPalettes.css";
 import { activeCategorySpecials, activeSpecials, shownPrice, type SpecialFields } from "../../utils/specials";
 import { GuestClockProvider } from "../../components/menu/GuestClock";
 import { SpecialsSection } from "../../components/menu/SpecialsSection";
@@ -30,7 +32,9 @@ import { availableChips, hasActiveFilters, matchesFilters, NO_FILTERS, type Diet
 
 /** AGF-S2-17: owner preview data; when given, the public menu isn't loaded and ordering is off */
 type PublicMenuData = ReturnType<typeof usePublicBusinessMenu>;
-export type GuestMenuPreview = { business?: PublicMenuData["business"]; menus: PublicMenuData["menus"]; addDisabledLabel: string };
+export type GuestMenuPreview = { business?: PublicMenuData["business"]; menus: PublicMenuData["menus"]; addDisabledLabel: string;
+    /** AGF-S2-41: the palette to show instead of the published one, while the owner chooses */
+    choosingPalette?: string };
 
 export default function CustomerMenu({ preview }: { preview?: GuestMenuPreview } = {}) {
 const { tenantSlug, itemId } = useParams<{ tenantSlug: string; itemId?: string }>();
@@ -436,7 +440,7 @@ const { tenantSlug, itemId } = useParams<{ tenantSlug: string; itemId?: string }
     return (
         <GuestLanguageProvider value={guestLanguage}>
         <GuestClockProvider now={now}>
-        <div className="bg-white">
+        <div className="bg-white" {...paletteProps(preview?.choosingPalette ?? business?.menuPalette)} data-choosing-colors={preview?.choosingPalette ? "" : undefined}>
             <MenuHeader
                 businessName={business?.name}
                 logoUrl={business?.logoUrl ?? undefined}
@@ -469,7 +473,7 @@ const { tenantSlug, itemId } = useParams<{ tenantSlug: string; itemId?: string }
 
                     {/* Sticky category bar (header scrolls normally, this stays visible) */}
                      {!isViewingItem && (
-                    <div ref={stickyBarRef} className="sticky top-0 z-20 bg-white border-b border-gray-50 lg:top-[100px]">
+                    <div ref={stickyBarRef} className="mp-bar sticky top-0 z-20 bg-white border-b border-gray-50 lg:top-[100px]">
                         {/* horizontally scrollable tabs (same UI look, just scrollable) */}
                         <div
                             ref={tabsBarRef}
@@ -525,7 +529,7 @@ const { tenantSlug, itemId } = useParams<{ tenantSlug: string; itemId?: string }
                                 {filtering && displayedGroups.length === 0 && (
                                     <div className="py-12 text-center">
                                         <p className="text-base font-semibold text-gray-900">No items match these filters</p>
-                                        <p className="mt-1 text-sm text-gray-500">Turn off a filter, or check the other menus.</p>
+                                        <p className="mp-text mt-1 text-sm text-gray-500">Turn off a filter, or check the other menus.</p>
                                         <button
                                             type="button"
                                             onClick={() => setFilters(NO_FILTERS)}
@@ -538,7 +542,7 @@ const { tenantSlug, itemId } = useParams<{ tenantSlug: string; itemId?: string }
                                 {!filtering && searching && displayedGroups.length === 0 && (
                                     <div className="py-12 text-center">
                                         <p className="text-base font-semibold text-gray-900">No items match "{searchQuery.trim()}"</p>
-                                        <p className="mt-1 text-sm text-gray-500">Try another word, or check the other menus.</p>
+                                        <p className="mp-text mt-1 text-sm text-gray-500">Try another word, or check the other menus.</p>
                                         <button
                                             type="button"
                                             onClick={() => handleSearchChange("")}

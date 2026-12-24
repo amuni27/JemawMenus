@@ -94,7 +94,7 @@ export default function MenuItemDetail() {
     const description = t(item.description, item.descriptionAm);
 
     return (
-        <div className="mx-auto max-w-5xl p-4">
+        <div className="mp-dish mx-auto max-w-5xl p-4">
             {/* Mobile: stacked | Desktop: side-by-side */}
             <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
                 {/* LEFT: Image */}
@@ -188,7 +188,7 @@ export default function MenuItemDetail() {
                                 {ingredients.map((x, i) => (
                                     <span
                                         key={i}
-                                        className="rounded-full bg-gray-100 px-3 py-1 text-sm text-gray-700"
+                                        className="mp-chip rounded-full bg-gray-100 px-3 py-1 text-sm text-gray-700"
                                     >
                     {x}
                   </span>
@@ -230,7 +230,7 @@ export default function MenuItemDetail() {
 
                     <div className="mt-6">
                         <button
-                            className="rounded-lg border px-4 py-2 text-sm bg-emerald-700 disabled:cursor-not-allowed disabled:bg-gray-400"
+                            className={`${isSoldOut(item.status) ? "" : `mp-add-list ${outlet && !outlet.preview ? "mp-brand" : ""}`} rounded-lg border px-4 py-2 text-sm bg-emerald-700 disabled:cursor-not-allowed disabled:bg-gray-400`}
                             onClick={() => outlet?.addToWaiterList(item)}
                             disabled={isSoldOut(item.status) || !outlet || Boolean(outlet.preview)}
                             aria-label={outlet?.preview?.addDisabledLabel}

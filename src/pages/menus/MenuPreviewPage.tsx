@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import menuApi from "../../api/menuApi";
 import CustomerMenu, { type GuestMenuPreview } from "../customer/CustomerMenu.tsx";
 import MenuStatusBadge from "../../components/menu/MenuStatusBadge";
@@ -7,6 +7,8 @@ import LoadError from "../../components/ui/LoadError";
 import { errorMessage, isNotFound } from "../../utils/errorMessage";
 import NotFound from "../../components/NotFound";
 import { menuStatus } from "../../utils/menuStatus";
+import menuPaletteApi, { type MenuPaletteSetting } from "../../api/menuPaletteApi";
+import MenuPalettePanel from "../../components/menu/MenuPalettePanel";
 
 const ADD_OFF = "Adding is off in preview";
 
@@ -23,6 +25,11 @@ export default function MenuPreviewPage() {
     const [error, setError] = useState("");
     const [attempt, setAttempt] = useState(0);
     const [notFound, setNotFound] = useState(false); // AGF-S2-33
+    // AGF-S2-41: the published palette (null while the feature is off or unreadable) and the one the owner is trying
+    const [palette, setPalette] = useState<MenuPaletteSetting | null>(null);
+    const [choice, setChoice] = useState("");
+    const [searchParams] = useSearchParams();
+    const [colorsOpen, setColorsOpen] = useState(searchParams.has("colors"));
 
     useEffect(() => {
         if (!menuId) return;
@@ -43,6 +50,18 @@ export default function MenuPreviewPage() {
             alive = false;
         };
     }, [menuId, attempt]);
+
+    const businessId = data?.business?.id;
+    useEffect(() => {
+        if (!businessId) return;
+        let alive = true;
+        menuPaletteApi.get(businessId).then((res) => {
+            if (!alive || !res.data.enabled) return;
+            setPalette(res.data);
+            setChoice(res.data.palette);
+        }, () => { /* the preview works without the color choice */ });
+        return () => { alive = false; };
+    }, [businessId]);
 
     const menu = data?.menus?.[0];
     const live = menu ? menuStatus(menu) === "Live" : false;
@@ -66,6 +85,10 @@ export default function MenuPreviewPage() {
 
     if (!data || !menu) return <p className="p-6 text-gray-600">Loading preview…</p>;
 
+    const hasItems = (menu.categories ?? []).length > 0;
+    const choosing = Boolean(palette) && colorsOpen && hasItems;
+    const business = data.business && palette ? { ...data.business, menuPalette: palette.palette } : data.business;
+
     return (
         <div className="bg-white">
             <section
@@ -77,16 +100,24 @@ export default function MenuPreviewPage() {
                     <MenuStatusBadge menu={menu} />
                     <span className="text-amber-800">{menu.name}</span>
                 </div>
-                <Link to={backTo} className="font-medium underline hover:no-underline">Back to menu</Link>
+                <div className="flex flex-wrap items-center gap-4">
+                    {palette && !choosing && hasItems && (
+                        <button type="button" onClick={() => setColorsOpen(true)} className="font-medium underline hover:no-underline">Menu colors</button>
+                    )}
+                    <Link to={backTo} className="font-medium underline hover:no-underline">Back to menu</Link>
+                </div>
             </section>
 
-            {(menu.categories ?? []).length === 0 ? (
+            {!hasItems ? (
                 <div className="mx-auto max-w-2xl px-4 py-12 text-center">
                     <p className="text-base font-semibold text-gray-900">Guests would see "Menu coming soon"</p>
                     <p className="mt-1 text-sm text-gray-600">Add an active category with available items to this menu.</p>
                 </div>
             ) : (
-                <CustomerMenu preview={{ business: data.business, menus: data.menus as unknown as GuestMenuPreview["menus"], addDisabledLabel: ADD_OFF }} />
+                <CustomerMenu preview={{ business, menus: data.menus as unknown as GuestMenuPreview["menus"], addDisabledLabel: ADD_OFF, choosingPalette: choosing ? choice : undefined }} />
+            )}
+            {choosing && palette && businessId && (
+                <MenuPalettePanel businessId={businessId} setting={palette} onSetting={setPalette} choice={choice} onChoice={setChoice} previewPath={`${backTo}/preview`} />
             )}
         </div>
     );

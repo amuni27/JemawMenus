@@ -1,3 +1,4 @@
+import { gzipSync } from "node:zlib";
 import { expect, test, type Page } from "@playwright/test";
 import { AUTH_FILE, BUSINESS_ID, guestMenuPath, guestPage } from "./support/owner";
 
@@ -41,6 +42,21 @@ test.describe("J39 page loading", () => {
             expect(loaded.size, `scripts at ${width}px: ${[...loaded].join(", ")}`).toBe(1);
             await page.context().close();
         }
+    });
+
+    test("the guest menu's code and styles stay within 135 KB compressed", async ({ browser }) => {
+        const page = await guestPage(browser);
+        const files: Promise<[string, number]>[] = [];
+        page.on("response", (r) => {
+            const path = new URL(r.url()).pathname;
+            if (/\/assets\/.*\.(js|css)$/.test(path)) files.push(r.body().then((body) => [path, gzipSync(body).length]));
+        });
+        await page.goto(guestMenuPath);
+        await expect(page.getByRole("link", { name: DISH }).first()).toBeVisible();
+        const sizes = await Promise.all(files);
+        expect(sizes.some(([path]) => path.endsWith(".js")) && sizes.some(([path]) => path.endsWith(".css")), "both were measured").toBe(true);
+        expect(sizes.reduce((sum, [, size]) => sum + size, 0), JSON.stringify(sizes)).toBeLessThanOrEqual(135_000);
+        await page.context().close();
     });
 
     test("public pages open from their own address", async ({ browser }) => {

@@ -39,7 +39,7 @@ export function MenuItemCard({ item, currency, onAddItem, addDisabledLabel, show
     return (
         <article
             className="
-                group h-full overflow-hidden rounded-2xl bg-white
+                mp-card group h-full overflow-hidden rounded-2xl bg-white
                 ring-1 ring-gray-200 shadow-sm
                 transition hover:-translate-y-0.5 hover:shadow-md hover:ring-gray-300
             "
@@ -86,7 +86,8 @@ export function MenuItemCard({ item, currency, onAddItem, addDisabledLabel, show
     shadow-lg ring-[3px] ring-white
     transition
     focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500
-    ${addOff ? "cursor-not-allowed bg-gray-400" : "bg-emerald-600 hover:bg-emerald-700 active:scale-95"}
+    ${soldOut ? "" : "mp-add"}
+    ${addOff ? "cursor-not-allowed bg-gray-400" : "mp-brand bg-emerald-600 hover:bg-emerald-700 active:scale-95"}
   `}
                     >
                         <PlusIcon className="h-6 w-6" />

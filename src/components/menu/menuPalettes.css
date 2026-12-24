@@ -1,0 +1,21 @@
+/* AGF-S2-41: where a published palette's colors go (values: utils/menuPalettes.ts). Every rule needs data-menu-palette,
+   which Agafari Classic never has, so Classic keeps its own colors. The mp-* classes do nothing without it. */
+[data-menu-palette].bg-white { min-height: 100vh; background-color: var(--mp-page); }
+[data-menu-palette] .mp-bar { background-color: var(--mp-page); border-color: var(--mp-card-border); }
+[data-menu-palette] .mp-brand { background-color: var(--mp-brand); }
+[data-menu-palette] button.mp-brand:hover { background-color: var(--mp-brand-hover); }
+[data-menu-palette] .mp-brand-text { color: var(--mp-brand); }
+[data-menu-palette] a.mp-brand-text:hover { color: var(--mp-brand-hover); }
+[data-menu-palette] .mp-selected { background-color: var(--mp-selected); border-color: var(--mp-selected-border); }
+[data-menu-palette] .mp-card, [data-menu-palette] .mp-card:hover { --tw-ring-color: var(--mp-card-border); }
+[data-menu-palette] .mp-picks { background-color: var(--mp-picks); --tw-ring-color: var(--mp-picks-border); }
+[data-menu-palette] .mp-specials { background-color: var(--mp-specials); --tw-ring-color: var(--mp-specials-border); }
+[data-menu-palette] .mp-offer { --tw-ring-color: var(--mp-specials-border); }
+[data-menu-palette] .mp-offer:hover { background-color: var(--mp-specials); }
+[data-menu-palette] .mp-text, [data-menu-palette] .mp-dish .text-gray-500 { color: #4b5563; }
+[data-menu-palette] .mp-chip { background-color: #fff; box-shadow: 0 0 0 1px var(--mp-card-border); }
+/* One dark outline with a white gap; Classic keeps its own focus style (D-41-13 is separate) */
+[data-menu-palette] :is(a, button, input, ul, [tabindex]):focus-visible { outline: 2px solid #111827; outline-offset: 2px; --tw-ring-color: #fff; }
+/* While the owner chooses colors, the preview's switched-off add buttons show their color */
+[data-choosing-colors] .mp-add { background-color: var(--mp-brand, #059669); }
+[data-choosing-colors] .mp-add-list { background-color: var(--mp-brand, #047857); }

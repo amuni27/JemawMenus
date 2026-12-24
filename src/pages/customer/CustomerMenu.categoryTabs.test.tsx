@@ -86,7 +86,7 @@ function open() {
     wait(50);
 }
 const tab = (id: string) => document.querySelector<HTMLElement>(`[data-cat-tab="${id}"]`)!;
-const highlighted = () => [...document.querySelectorAll<HTMLElement>("[data-cat-tab]")].filter((t) => t.classList.contains("bg-emerald-700")).map((t) => t.dataset.catTab);
+const highlighted = () => [...document.querySelectorAll<HTMLElement>("[data-cat-tab]")].filter((t) => t.getAttribute("aria-current") === "true").map((t) => t.dataset.catTab);
 /** Taps a tab and lets the browser's smooth scroll run to its end (as far as the page allows). */
 function tap(id: string) {
     fireEvent.click(tab(id));

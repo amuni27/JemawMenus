@@ -10,6 +10,7 @@ import { useCategories } from "../../hooks/useCategories";
 import menuApi from "../../api/menuApi";
 import { useItems } from "../../hooks/useItems.ts";
 import LoadError from "../../components/ui/LoadError";
+import { MenuColorsLink } from "../../components/menu/MenuColorsEntry";
 import MenuStatusBadge from "../../components/menu/MenuStatusBadge";
 import { errorMessage, isNotFound } from "../../utils/errorMessage";
 import NotFound from "../../components/NotFound";
@@ -172,6 +173,12 @@ export default function MenuDetailPage() {
             >
               Preview
             </Link>
+            {/* AGF-S2-41: hidden unless menu palettes are on */}
+            <MenuColorsLink
+                businessId={menu.businessId}
+                menuId={menu.id}
+                className="inline-flex items-center rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+            />
             <Button variant="secondary" onClick={onPublishClick} disabled={publishing}>
               {menu.active ? "Unpublish" : "Publish"}
             </Button>

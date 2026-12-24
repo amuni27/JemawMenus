@@ -161,7 +161,7 @@ export function MenuPicker({
                                             onClick={() => handlePick(m.id)}
                                             className={`flex w-full items-center justify-between rounded-2xl px-4 py-3 text-left transition active:scale-[0.99] ${
                                                 active
-                                                    ? "bg-emerald-50 border border-emerald-200"
+                                                    ? "mp-selected bg-emerald-50 border border-emerald-200"
                                                     : "border border-transparent hover:bg-gray-50"
                                             }`}
                                         >
@@ -172,7 +172,7 @@ export function MenuPicker({
                                             </div>
 
                                             {active ? (
-                                                <CheckIcon className="h-5 w-5 text-emerald-700"/>
+                                                <CheckIcon className="mp-brand-text h-5 w-5 text-emerald-700"/>
                                             ) : (
                                                 <span className="text-xs text-gray-400">Select</span>
                                             )}

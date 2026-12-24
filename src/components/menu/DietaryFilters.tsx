@@ -13,7 +13,7 @@ const chipClass = (on: boolean) =>
     clsx(
         "inline-flex min-h-11 shrink-0 items-center rounded-full px-4 text-sm font-semibold transition",
         "focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2",
-        on ? "bg-emerald-700 text-white shadow-sm" : "bg-white text-gray-700 ring-1 ring-gray-200 hover:bg-gray-50"
+        on ? "mp-brand bg-emerald-700 text-white shadow-sm" : "bg-white text-gray-700 ring-1 ring-gray-200 hover:bg-gray-50"
     );
 
 /**
@@ -58,7 +58,7 @@ export function DietaryFilters({ diets, allergens, value, onToggleDiet, onToggle
                 )}
             </div>
 
-            {allergens.length > 0 && <p className="mt-2 text-xs text-gray-500">{ALLERGEN_NOTE}</p>}
+            {allergens.length > 0 && <p className="mp-text mt-2 text-xs text-gray-500">{ALLERGEN_NOTE}</p>}
         </div>
     );
 }

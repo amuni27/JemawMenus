@@ -11,6 +11,8 @@ type Business = {
     customDomain?: string | null;
     /** AGF-S2-01: null when the restaurant has no logo */
     logoUrl?: string | null;
+    /** AGF-S2-41: the published palette's name; absent for Agafari Classic */
+    menuPalette?: string | null;
 } & GuestBusinessInfo; // AGF-S2-03: hours, 24/7, time zone and contact
 
 type Category = {
