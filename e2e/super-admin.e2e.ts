@@ -1,6 +1,6 @@
-import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { AUTH_FILE } from "./support/owner";
+import { settledAxe } from "./support/axe";
 
 // AGF E4-M1 J18: the Super Admin console. The suite's demo backend bootstraps the first admin from random per-run values
 // (playwright.config.ts). The admin signs in at /super-admin/login, sees their own sign-in in the audit log and signs out;
@@ -13,7 +13,7 @@ function adminCredentials() {
 }
 
 async function seriousViolations(page: import("@playwright/test").Page): Promise<string[]> {
-    const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+    const result = await (await settledAxe(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
     return result.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id);
 }
 

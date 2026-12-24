@@ -1,6 +1,6 @@
-import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { AUTH_FILE, BUSINESS_ID, guestMenuPath } from "./support/owner";
+import { settledAxe } from "./support/axe";
 
 // AGF-S2-25 J14: specials. The owner puts a seeded dish on special through the Specials page; a guest on a phone
 // (375 px) sees the Specials section, the special price with the regular price struck through and the "Special"
@@ -10,7 +10,7 @@ import { AUTH_FILE, BUSINESS_ID, guestMenuPath } from "./support/owner";
 const DISH = "Beef Tibs"; // seeded at ETB 380.00, available, in Mains
 
 async function seriousViolations(page: Page): Promise<string[]> {
-    const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+    const result = await (await settledAxe(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
     return result.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${v.id}: ${v.help}`);
 }
 

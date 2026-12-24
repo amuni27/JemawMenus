@@ -1,6 +1,6 @@
-import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { AUTH_FILE } from "./support/owner";
+import { settledAxe } from "./support/axe";
 
 // AGF SA-P1 J34 (register §88, Route C): the Super Admin adds a paid-plan price version and activates it through the real backend
 // (no stubs, D-S2-28-2). A version starts inactive; activation needs a confirmation and adds the version in effect. The currency
@@ -42,7 +42,7 @@ test.describe("J34 Super Admin plan prices", () => {
         const table = page.getByRole("table", { name: "Price versions" });
         const added = table.getByRole("row").filter({ hasText: shown }).filter({ hasText: "Not active" });
         await expect(added).toHaveCount(1);
-        const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+        const axe = await (await settledAxe(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
         expect(axe.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id)).toEqual([]);
 
         await added.getByRole("button", { name: /^Activate Model 3 · Business Ads US monthly version \d+$/ }).click();

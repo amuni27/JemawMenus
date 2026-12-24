@@ -1,6 +1,6 @@
-import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Browser, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
+import { settledAxe } from "./support/axe";
 
 // AGF E4-M7 J24: Agafari ads (Model 2). Runs in its own local demo backend (8082) and frontend (5177) with entitlements and
 // Agafari ads on; J1–J23 keep their flags. The admin sets Setting 2 (Models 2, 4); a Model 2 and a Model 4 restaurant each
@@ -15,7 +15,7 @@ function adminCredentials() {
 }
 
 async function seriousViolations(page: Page, include?: string): Promise<string[]> {
-    let builder = new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]);
+    let builder = (await settledAxe(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]);
     if (include) builder = builder.include(include);
     return (await builder.analyze()).violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id);
 }

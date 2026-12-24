@@ -1,6 +1,6 @@
-import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { settledAxe } from "./support/axe";
 
 // AGF FE-4 J29 (backend BE-6; register §56–§58): the Super Admin reviews the publishing-gate dry run and signs it off. Runs in
 // the onboarding project (backend 8083 / frontend 5178), where the cut-over is configured and owner plans are visible, so the
@@ -15,7 +15,7 @@ function adminCredentials() {
 }
 
 async function seriousViolations(page: Page, include?: string): Promise<string[]> {
-    let builder = new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]);
+    let builder = (await settledAxe(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]);
     if (include) builder = builder.include(include);
     return (await builder.analyze()).violations.filter((v) => v.impact === "serious" || v.impact === "critical")
         .map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`);

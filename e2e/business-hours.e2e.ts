@@ -1,7 +1,7 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Browser, type Locator, type Page } from "@playwright/test";
 import { uniqueName } from "./support/owner";
 import { randomSecret } from "./support/runEnv.mjs";
+import { settledAxe } from "./support/axe";
 
 // AGF-S2-39 J38: business hours that run past midnight, from registration and account settings to the guest menu, against
 // the real backend (no stubs). Guests' browsers use a fixed clock. A failed load of the saved hours is a real lost
@@ -200,7 +200,7 @@ test.describe.serial("J38 business hours past midnight", () => {
         expect(await noHorizontalScroll(page)).toBe(true);
         const dialog = page.locator("div.fixed.inset-0 > div").filter({ has: page.getByText("Edit Business Hours") });
         expect(await dialog.evaluate((d) => d.scrollWidth <= d.clientWidth)).toBe(true);
-        expect((await new AxeBuilder({ page }).include("fieldset").analyze()).violations.map((v) => v.id)).toEqual([]);
+        expect((await (await settledAxe(page)).include("fieldset").analyze()).violations.map((v) => v.id)).toEqual([]);
         await page.screenshot({ path: "test-results/j38-settings-375.png" });
     });
 });
@@ -212,7 +212,7 @@ test.describe("J38 business hours on a phone", () => {
         const { id, email, password } = credentials("keys");
         await toHoursStep(page, email, password);
         await page.getByLabel("Open 24/7").focus();
-        const errors = async () => (await new AxeBuilder({ page }).include("fieldset").analyze()).violations.map((v) => v.id);
+        const errors = async () => (await (await settledAxe(page)).include("fieldset").analyze()).violations.map((v) => v.id);
 
         await page.keyboard.press("Tab"); // Monday
         await expect(day(page, "Monday")).toBeFocused();

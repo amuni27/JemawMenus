@@ -1,6 +1,6 @@
-import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { AUTH_FILE } from "./support/owner";
+import { settledAxe } from "./support/axe";
 
 // AGF EX-F J35 (register §91): the Super Admin Exceptions page against the real backend (no stubs, D-S2-28-2). Billing is off
 // in the demo, so no exception can exist: the page shows its empty state, the summary counts are all zero, the nav link has
@@ -38,7 +38,7 @@ test.describe("J35 Super Admin exceptions", () => {
         await expect(page.getByRole("list", { name: "Exception counts" })).toContainText("Unresolved 0");
         for (const width of [1280, 375]) {
             await page.setViewportSize({ width, height: width === 375 ? 812 : 900 });
-            const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+            const axe = await (await settledAxe(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
             expect(axe.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id)).toEqual([]);
             expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
         }

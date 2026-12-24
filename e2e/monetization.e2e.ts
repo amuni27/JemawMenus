@@ -1,6 +1,6 @@
-import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { AUTH_FILE } from "./support/owner";
+import { settledAxe } from "./support/axe";
 
 // AGF E4-M2 J19: the Super Admin sets the platform monetization configuration. Setting 2 with Models 2 and 4, then
 // Setting 1; each save is confirmed, becomes a new version in the history and is audited. Owners can't change it. Works
@@ -13,7 +13,7 @@ function adminCredentials() {
 }
 
 async function seriousViolations(page: import("@playwright/test").Page): Promise<string[]> {
-    const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+    const result = await (await settledAxe(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
     return result.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id);
 }
 
