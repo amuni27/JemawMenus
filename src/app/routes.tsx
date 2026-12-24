@@ -1,49 +1,54 @@
-import {Navigate, type RouteObject} from 'react-router-dom';
-import Landing from '../pages/public/Landing';
-import Login from '../pages/public/Login';
-import RegisterWizard from '../pages/public/RegisterWizard';
-import ForgotPassword from '../pages/public/ForgotPassword';
-import ResetPassword from '../pages/public/ResetPassword';
-import VerifyEmail from '../pages/public/VerifyEmail';
-import AdminLayout from '../components/layout/AdminLayout.tsx';
+import {lazy, Suspense} from 'react';
+import {Navigate, Outlet, type RouteObject} from 'react-router-dom';
 import RequireAuth from '../components/auth/RequireAuth.tsx';
 import CustomerMenu from '../pages/customer/CustomerMenu.tsx';
-import Dashboard from '../pages/admin/Dashboard';
-import React from "react";
-import MenusListPage from "../pages/menus/MenusListPage.tsx";
-import MenuCreatePage from "../pages/menus/MenuCreatePage.tsx";
-import MenuDetailPage from "../pages/menus/MenuDetailPage.tsx";
-import QRPage from "../pages/menus/QRPage.tsx";
-import SpecialsPage from "../pages/admin/SpecialsPage.tsx";
 import MenuItemDetail from "../pages/customer/MenuItemDetail.tsx";
-import MenuEditPage from "../pages/menus/MenuEditPage.tsx";
-import AccountPage from "../pages/admin/AccountPage.tsx";
-import MenuPreviewPage from "../pages/menus/MenuPreviewPage.tsx";
 import NotFound from "../components/NotFound.tsx";
 import RouteError from "../components/RouteError.tsx";
-import SuperAdminLogin from "../pages/superadmin/SuperAdminLogin.tsx";
-import SuperAdminLayout from "../pages/superadmin/SuperAdminLayout.tsx";
-import SuperAdminOverview from "../pages/superadmin/SuperAdminOverview.tsx";
-import SuperAdminAuditLog from "../pages/superadmin/SuperAdminAuditLog.tsx";
-import SuperAdminAds from "../pages/superadmin/SuperAdminAds.tsx";
-import SuperAdminRestaurantAds from "../pages/superadmin/SuperAdminRestaurantAds.tsx";
-import RestaurantAdsPage from "../pages/admin/RestaurantAdsPage.tsx";
-import SubscriptionPlansPage from "../pages/admin/SubscriptionPlansPage.tsx";
-import SuperAdminMonetization from "../pages/superadmin/SuperAdminMonetization.tsx";
-import SuperAdminSubscriptions from "../pages/superadmin/SuperAdminSubscriptions.tsx";
-import SuperAdminPlanRequests from "../pages/superadmin/SuperAdminPlanRequests.tsx";
-import CheckoutReturn from "../pages/billing/CheckoutReturn.tsx"; // AGF F4
-import CheckoutCancelled from "../pages/billing/CheckoutCancelled.tsx"; // AGF F4
-import SuperAdminPrices from "../pages/superadmin/SuperAdminPrices.tsx"; // AGF SA-P1
-import SuperAdminExceptions from "../pages/superadmin/SuperAdminExceptions.tsx"; // AGF EX-F
-import SuperAdminExceptionDetail from "../pages/superadmin/SuperAdminExceptionDetail.tsx"; // AGF EX-F
-import SuperAdminPublishingGate from "../pages/superadmin/SuperAdminPublishingGate.tsx"; // AGF FE-4
+import PageLoading from '../components/PageLoading.tsx';
+
+// AGF-S2-40: guests scanning a QR code download only the guest pages, imported above. Every other page arrives when it is
+// opened; a page that can't be loaded (for example after a new release) shows RouteError with its Reload button.
+const Landing = lazy(() => import('../pages/public/Landing'));
+const Login = lazy(() => import('../pages/public/Login'));
+const RegisterWizard = lazy(() => import('../pages/public/RegisterWizard'));
+const ForgotPassword = lazy(() => import('../pages/public/ForgotPassword'));
+const ResetPassword = lazy(() => import('../pages/public/ResetPassword'));
+const VerifyEmail = lazy(() => import('../pages/public/VerifyEmail'));
+const AdminLayout = lazy(() => import('../components/layout/AdminLayout.tsx'));
+const Dashboard = lazy(() => import('../pages/admin/Dashboard'));
+const MenusListPage = lazy(() => import("../pages/menus/MenusListPage.tsx"));
+const MenuCreatePage = lazy(() => import("../pages/menus/MenuCreatePage.tsx"));
+const MenuDetailPage = lazy(() => import("../pages/menus/MenuDetailPage.tsx"));
+const QRPage = lazy(() => import("../pages/menus/QRPage.tsx"));
+const SpecialsPage = lazy(() => import("../pages/admin/SpecialsPage.tsx"));
+const MenuEditPage = lazy(() => import("../pages/menus/MenuEditPage.tsx"));
+const AccountPage = lazy(() => import("../pages/admin/AccountPage.tsx"));
+const MenuPreviewPage = lazy(() => import("../pages/menus/MenuPreviewPage.tsx"));
+const SuperAdminLogin = lazy(() => import("../pages/superadmin/SuperAdminLogin.tsx"));
+const SuperAdminLayout = lazy(() => import("../pages/superadmin/SuperAdminLayout.tsx"));
+const SuperAdminOverview = lazy(() => import("../pages/superadmin/SuperAdminOverview.tsx"));
+const SuperAdminAuditLog = lazy(() => import("../pages/superadmin/SuperAdminAuditLog.tsx"));
+const SuperAdminAds = lazy(() => import("../pages/superadmin/SuperAdminAds.tsx"));
+const SuperAdminRestaurantAds = lazy(() => import("../pages/superadmin/SuperAdminRestaurantAds.tsx"));
+const RestaurantAdsPage = lazy(() => import("../pages/admin/RestaurantAdsPage.tsx"));
+const SubscriptionPlansPage = lazy(() => import("../pages/admin/SubscriptionPlansPage.tsx"));
+const SuperAdminMonetization = lazy(() => import("../pages/superadmin/SuperAdminMonetization.tsx"));
+const SuperAdminSubscriptions = lazy(() => import("../pages/superadmin/SuperAdminSubscriptions.tsx"));
+const SuperAdminPlanRequests = lazy(() => import("../pages/superadmin/SuperAdminPlanRequests.tsx"));
+const CheckoutReturn = lazy(() => import("../pages/billing/CheckoutReturn.tsx")); // AGF F4
+const CheckoutCancelled = lazy(() => import("../pages/billing/CheckoutCancelled.tsx")); // AGF F4
+const SuperAdminPrices = lazy(() => import("../pages/superadmin/SuperAdminPrices.tsx")); // AGF SA-P1
+const SuperAdminExceptions = lazy(() => import("../pages/superadmin/SuperAdminExceptions.tsx")); // AGF EX-F
+const SuperAdminExceptionDetail = lazy(() => import("../pages/superadmin/SuperAdminExceptionDetail.tsx")); // AGF EX-F
+const SuperAdminPublishingGate = lazy(() => import("../pages/superadmin/SuperAdminPublishingGate.tsx")); // AGF FE-4
 
 // The app's route table, in its own module so route tests can use it (AGF-S2-29)
 export const routes: RouteObject[] = [
     {
         // AGF-S2-33: branded error and not-found screens instead of the router's developer page
         errorElement: <RouteError/>,
+        element: <Suspense fallback={<PageLoading fullPage/>}><Outlet/></Suspense>, // AGF-S2-40
         children: [
             {
                 path: '/',

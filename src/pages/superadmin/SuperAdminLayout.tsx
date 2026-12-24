@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { NavLink, Navigate, Outlet, useNavigate } from 'react-router-dom';
 import { ADMIN_TOKEN_KEY, adminApi, type AdminSummary } from '../../api/adminApi';
+import PageLoading from '../../components/PageLoading';
 import ExceptionsNavLink from './ExceptionsNavLink'; // AGF EX-F
 
 // AGF E4-M1: the Super Admin console shell. The backend decides (ROLE_ADMIN on every request); without a valid admin
@@ -59,7 +60,10 @@ export default function SuperAdminLayout() {
           <NavLink to="/super-admin/publishing-gate" className={link}>Publishing gate</NavLink>
           <NavLink to="/super-admin/audit" className={link}>Audit log</NavLink>
         </nav>
-        <main className="min-w-0 flex-1"><Outlet context={admin} /></main>
+        <main className="min-w-0 flex-1">
+          {/* AGF-S2-40: the side menu stays while a page loads */}
+          <Suspense fallback={<PageLoading />}><Outlet context={admin} /></Suspense>
+        </main>
       </div>
     </div>
   );
