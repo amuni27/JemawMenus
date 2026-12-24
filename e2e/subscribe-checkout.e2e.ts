@@ -1,6 +1,6 @@
-import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
+import { settledAxe } from "./support/axe";
 
 // AGF F4 J33 (register §84 D6): the Stripe Checkout UI against the real backend while billing is off, as everywhere today
 // (no stubs, D-S2-28-2). Runs in the ads project (owner plans and self-service on) after J26. The real plan view has no
@@ -14,7 +14,7 @@ function adminCredentials() {
 }
 
 async function seriousViolations(page: Page): Promise<string[]> {
-    return (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()).violations
+    return (await (await settledAxe(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()).violations
         .filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id);
 }
 
@@ -64,7 +64,7 @@ test.describe("J33 Subscribe while billing is off", () => {
         await expect(adFree.getByRole("button")).toHaveCount(0);
         await expect(adFree.getByRole("link")).toHaveCount(0);
         await expect(adFree).toHaveAttribute("aria-describedby", /payment$/);
-        expect((await new AxeBuilder({ page }).include("#plan").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()).violations
+        expect((await (await settledAxe(page)).include("#plan").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()).violations
             .filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id)).toEqual([]);
         await expect(card(page, "Free with Ads").getByRole("button", { name: "Start free" })).toBeVisible();
         await expect(page.getByRole("button", { name: "Subscribe" })).toHaveCount(0);

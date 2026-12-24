@@ -1,12 +1,12 @@
-import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { AUTH_FILE, BUSINESS_ID } from "./support/owner";
+import { settledAxe } from "./support/axe";
 
 // AGF D-8 J30 (register §61, option A): white-text brand buttons meet WCAG AA contrast: the Menus page "Create Menu" and the
 // shared primary Button (the same component as the FE-3 unpublish dialog's "Unpublish"), at desktop and phone widths.
 
 async function contrast(page: Page, include: string): Promise<string[]> {
-    const result = await new AxeBuilder({ page }).withRules(["color-contrast"]).include(include).analyze();
+    const result = await (await settledAxe(page)).withRules(["color-contrast"]).include(include).analyze();
     return result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`);
 }
 

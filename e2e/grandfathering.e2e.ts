@@ -1,6 +1,6 @@
-import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Browser, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
+import { settledAxe } from "./support/axe";
 
 // AGF E4-M6 J23: grandfathering (transitions, trials and owner plan visibility on in the local E2E demo only; the daily job
 // runs every few seconds there). Under Setting 2 with Models 3 and 4 two restaurants have Model 3: one with a period end a
@@ -16,7 +16,7 @@ function adminCredentials() {
 }
 
 async function seriousViolations(page: Page, include?: string): Promise<string[]> {
-    let builder = new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]);
+    let builder = (await settledAxe(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]);
     if (include) builder = builder.include(include);
     return (await builder.analyze()).violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id);
 }

@@ -1,6 +1,6 @@
-import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Browser, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
+import { settledAxe } from "./support/axe";
 
 // AGF Self-Service Phase A J26: owners start Free with Ads themselves. Runs in the isolated ads project (demo backend 8082,
 // frontend 5177) after J24 and J25, with owner plans and self-service also on there (local demo only). Setting 2 with
@@ -17,7 +17,7 @@ function adminCredentials() {
 }
 
 async function seriousViolations(page: Page, include?: string): Promise<string[]> {
-    let builder = new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]);
+    let builder = (await settledAxe(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]);
     if (include) builder = builder.include(include);
     return (await builder.analyze()).violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id);
 }

@@ -1,6 +1,6 @@
-import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Browser, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
+import { settledAxe } from "./support/axe";
 
 // AGF FE-2 J28 (backend BE-5a; register §49/§50): plan selection after sign-in. Runs against its own local demo backend
 // (8083) and frontend (5178) where the cut-over is configured and every restaurant counts as new, so J1–J27 keep the
@@ -19,7 +19,7 @@ function adminCredentials() {
 }
 
 async function seriousViolations(page: Page, include?: string): Promise<string[]> {
-    let builder = new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]);
+    let builder = (await settledAxe(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]);
     if (include) builder = builder.include(include);
     const result = await builder.analyze();
     return result.violations.filter((v) => v.impact === "serious" || v.impact === "critical")

@@ -1,6 +1,6 @@
-import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { guestMenuPath } from "./support/owner";
+import { settledAxe } from "./support/axe";
 
 // AGF-S2-27 J9: guest accessibility guard. No serious or critical WCAG 2.1 A/AA violations on the guest pages at phone
 // and desktop widths; item details reachable by keyboard; the waiter list behaves as a modal dialog; reflow at 320 px
@@ -10,7 +10,7 @@ const WIDTHS = [{ width: 375, height: 812 }, { width: 1280, height: 900 }];
 const DISH = "Doro Wat"; // seeded, available, in Chef's picks and Mains
 
 async function seriousViolations(page: Page): Promise<string[]> {
-    const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+    const result = await (await settledAxe(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
     return result.violations
         .filter((v) => v.impact === "serious" || v.impact === "critical")
         .map((v) => `${v.id} (${v.nodes.length}): ${v.nodes.slice(0, 2).map((n) => n.target.join(" ")).join(" ; ")}`);

@@ -128,6 +128,7 @@ export default defineConfig({
                 APP_ADMIN_BOOTSTRAP_PASSWORD: process.env.E2E_ADMIN_PASSWORD,
                 APP_MONETIZATION_ENTITLEMENTS_ENABLED: "true", // AGF E4-M7: on only in this J24 demo backend
                 APP_MONETIZATION_AGAFARI_ADS_ENABLED: "true", // AGF E4-M7: on only in this J24 demo backend; default false everywhere else
+                APP_RATELIMIT_REGISTERPERIP_LIMIT: "30", // the ads journeys register 10 restaurants, the default hourly limit, so a retry would fail the later ones
                 APP_MONETIZATION_RESTAURANT_ADS_ENABLED: "true", // AGF E4-M8: on only in this demo backend (J25); default false everywhere else
                 APP_MONETIZATION_OWNER_PLANS_VISIBLE: "true", // AGF Self-Service Phase A (J26): owner plans in this demo backend
                 APP_MONETIZATION_SELF_SERVICE_ENABLED: "true", // AGF Self-Service Phase A: on only in this demo backend (J26); default false everywhere else

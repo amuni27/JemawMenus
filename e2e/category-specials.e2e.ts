@@ -1,6 +1,6 @@
-import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { AUTH_FILE, BUSINESS_ID, guestMenuPath } from "./support/owner";
+import { settledAxe } from "./support/axe";
 
 // AGF-S2-36 J15: category specials. The owner puts the seeded Mains category on 20 % off and Beef Tibs on its own
 // special. A guest on a phone (375 px) sees the discounted Doro Wat price, the heading badge and one Specials line
@@ -13,7 +13,7 @@ const DORO = "Doro Wat"; // seeded at ETB 420.00, available, in Mains → 336.00
 const TIBS = "Beef Tibs"; // seeded at ETB 380.00, available, in Mains → dish special 300.00 wins over 304.00
 
 async function seriousViolations(page: Page): Promise<string[]> {
-    const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+    const result = await (await settledAxe(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
     return result.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${v.id}: ${v.help}`);
 }
 

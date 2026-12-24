@@ -1,6 +1,6 @@
-import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { AUTH_FILE } from "./support/owner";
+import { settledAxe } from "./support/axe";
 
 // AGF E4-M3 J20: manual subscription records. The admin enables Model 4 (Setting 2), records a Model 4 subscription for
 // the demo restaurant (marked "Manual record, no payment verified"), sees it in the audit log, switches the configuration
@@ -16,7 +16,7 @@ function adminCredentials() {
 }
 
 async function seriousViolations(page: Page): Promise<string[]> {
-    const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+    const result = await (await settledAxe(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
     return result.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id);
 }
 

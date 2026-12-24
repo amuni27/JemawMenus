@@ -78,4 +78,6 @@ uploaded as the `e2e-report` artifact (kept 7 days).
 - Keep it a smoke path: few steps, high value. Edge cases belong in unit or integration tests.
 - Use roles, labels and visible text, as the unit tests do. Never stub network calls (a unit test enforces this).
 - Owner steps use `test.use({ storageState: AUTH_FILE })`; guest steps use `guestPage(browser)` (signed out).
+- Start accessibility checks with `await settledAxe(page)` (`support/axe.ts`), which waits for color fades to finish (a
+  unit test enforces this).
 - Give anything you create a `uniqueName(...)`, so runs never depend on each other.

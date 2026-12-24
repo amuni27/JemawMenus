@@ -1,6 +1,6 @@
-import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { AUTH_FILE, BUSINESS_ID, RESTAURANT } from "./support/owner";
+import { settledAxe } from "./support/axe";
 
 // AGF E4-M4 J21: owner plan requests. The admin enables Models 2 and 4; the owner (plans visible in the E2E demo only)
 // sees them without prices on Subscription & Plans (ONB Phase 1: "Free with Ads", "Ad-Free"), requests Model 4 (a request,
@@ -17,7 +17,7 @@ function adminCredentials() {
 }
 
 async function seriousViolations(page: Page, include?: string): Promise<string[]> {
-    let builder = new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]);
+    let builder = (await settledAxe(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]);
     if (include) builder = builder.include(include);
     const result = await builder.analyze();
     return result.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id);
