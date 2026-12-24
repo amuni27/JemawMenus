@@ -47,16 +47,24 @@ function clock(minuteOfDay: number): string {
 
 /**
  * Day of the week (0 = Monday) and minute of the day at `now` in `timeZone`.
- * Known limit, a pre-release review item (AGF-S2-39 D7): in US zones the autumn change repeats 01:00–02:00, so on that one
- * night a closing time between 01:00 and 02:00 is passed twice and the restaurant shows as open again for up to an hour.
+ * In US zones the autumn change repeats 01:00–02:00. Every time in that hour was already reached in the first pass, so the
+ * whole second pass counts as its last minute: a restaurant that closed at 01:30 stays closed (R-C14).
  */
 function localTime(now: Date, timeZone?: string | null): { day: number; minute: number } {
-    let parts: Intl.DateTimeFormatPart[];
+    let format = formatter(DEFAULT_TIME_ZONE);
     try {
-        parts = formatter(timeZone || DEFAULT_TIME_ZONE).formatToParts(now);
+        format = formatter(timeZone || DEFAULT_TIME_ZONE);
     } catch {
-        parts = formatter(DEFAULT_TIME_ZONE).formatToParts(now);
+        // an unknown zone: keep the default
     }
+    const local = wallTime(now, format);
+    const hourAgo = wallTime(new Date(now.getTime() - 3600_000), format);
+    const repeated = hourAgo.day === local.day && hourAgo.minute === local.minute;
+    return repeated ? { day: local.day, minute: local.minute - (local.minute % 60) + 59 } : local;
+}
+
+function wallTime(at: Date, format: Intl.DateTimeFormat): { day: number; minute: number } {
+    const parts = format.formatToParts(at);
     const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
     const day = DAY_NAMES.indexOf(get("weekday"));
     return { day, minute: (Number(get("hour")) % 24) * 60 + Number(get("minute")) };
