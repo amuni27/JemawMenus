@@ -24,7 +24,7 @@ export function CategorySection({ category, items, currency, onAddItem, addDisab
                     <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">
                         <Localized main={category.name} am={category.nameAm} />
                     </h2>
-                    <p className="mt-1 text-sm text-gray-500">
+                    <p className="mp-text mt-1 text-sm text-gray-500">
                         {itemCount} item{itemCount === 1 ? "" : "s"}
                     </p>
                     {special ? <CategorySpecialBadge special={special} /> : null}

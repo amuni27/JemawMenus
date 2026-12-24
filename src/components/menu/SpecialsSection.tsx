@@ -25,7 +25,7 @@ export function SpecialsSection({ items, currency, onAddItem, addDisabledLabel, 
     const count = items.length + categories.length;
     if (count === 0) return null;
     return (
-        <section aria-labelledby={headingId} className="mb-10 sm:mb-12 rounded-2xl bg-rose-50 p-3 ring-1 ring-rose-100 sm:p-4">
+        <section aria-labelledby={headingId} className="mp-specials mb-10 sm:mb-12 rounded-2xl bg-rose-50 p-3 ring-1 ring-rose-100 sm:p-4">
             <div className="mb-3 sm:mb-4">
                 <h2 id={headingId} className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">Specials</h2>
                 <p className="mt-1 text-sm text-gray-600">{count} special{count === 1 ? "" : "s"} right now</p>
@@ -37,7 +37,7 @@ export function SpecialsSection({ items, currency, onAddItem, addDisabledLabel, 
                             <button
                                 type="button"
                                 onClick={() => onSelectCategory?.(c.id)}
-                                className="flex w-full items-center justify-between gap-3 rounded-xl bg-white px-4 py-3 text-left text-sm shadow-sm ring-1 ring-rose-100 hover:bg-rose-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-700"
+                                className="mp-offer flex w-full items-center justify-between gap-3 rounded-xl bg-white px-4 py-3 text-left text-sm shadow-sm ring-1 ring-rose-100 hover:bg-rose-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-700"
                             >
                                 <span>
                                     <span className="font-semibold text-gray-900"><Localized main={c.name} am={c.nameAm} /></span>

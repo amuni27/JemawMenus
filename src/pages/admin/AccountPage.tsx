@@ -14,6 +14,7 @@ import BusinessLogoModal from "../../components/account/BusinessLogoModal";
 import BusinessLogo from "../../components/ui/BusinessLogo";
 import BusinessHoursModal from "../../components/account/BusinessHoursModal";
 import PlanLink from "../../components/plan/PlanLink";
+import { MenuColorsCard } from "../../components/menu/MenuColorsEntry";
 
 function InfoRow({ label, value }: { label: string; value?: string | null }) {
   return (
@@ -175,6 +176,8 @@ export default function AccountPage() {
 
         {/* ONB Phase 1: plans are managed in Subscription & Plans (hidden unless plans are visible) */}
         <PlanLink plansHref={`/${business.id}/admin/plans`} />
+        {/* AGF-S2-41: hidden unless menu palettes are on */}
+        <MenuColorsCard businessId={business.id} />
       </div>
 
       {/* Security */}

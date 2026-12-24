@@ -78,7 +78,7 @@ export default function GuestInfoPanel({ business }: { business: GuestBusinessIn
             href={directions}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 font-semibold text-emerald-700 hover:text-emerald-800 hover:underline"
+            className="mp-brand-text inline-flex items-center gap-1.5 font-semibold text-emerald-700 hover:text-emerald-800 hover:underline"
           >
             <Navigation aria-hidden="true" className="h-4 w-4" />
             Get Directions

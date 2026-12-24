@@ -50,13 +50,13 @@ export default defineConfig({
         { name: "setup", testMatch: /auth\.setup\.e2e\.ts$/ },
         {
             name: "smoke",
-            testIgnore: [/auth\.setup\.e2e\.ts$/, /(^|\/)((restaurant-)?ads|self-service|subscribe-checkout|onboarding|publishing-gate-signoff)\.e2e\.ts$/],
+            testIgnore: [/auth\.setup\.e2e\.ts$/, /(^|\/)((restaurant-)?ads|menu-palettes|self-service|subscribe-checkout|onboarding|publishing-gate-signoff)\.e2e\.ts$/],
             dependencies: ["setup"],
             use: { ...devices["Desktop Chrome"], channel: process.env.E2E_BROWSER_CHANNEL || undefined },
         },
         {
             name: "ads",
-            testMatch: /(^|\/)((restaurant-)?ads|self-service|subscribe-checkout)\.e2e\.ts$/, // J24, J25, J26, then J33 (AGF F4)
+            testMatch: /(^|\/)((restaurant-)?ads|menu-palettes|self-service|subscribe-checkout)\.e2e\.ts$/, // J24, J41 (AGF-S2-41), J25, J26, then J33 (AGF F4)
             use: { ...devices["Desktop Chrome"], channel: process.env.E2E_BROWSER_CHANNEL || undefined, baseURL: ADS_FRONTEND },
         },
         {
@@ -130,6 +130,7 @@ export default defineConfig({
                 APP_MONETIZATION_AGAFARI_ADS_ENABLED: "true", // AGF E4-M7: on only in this J24 demo backend; default false everywhere else
                 APP_RATELIMIT_REGISTERPERIP_LIMIT: "30", // the ads journeys register 10 restaurants, the default hourly limit, so a retry would fail the later ones
                 APP_MONETIZATION_RESTAURANT_ADS_ENABLED: "true", // AGF E4-M8: on only in this demo backend (J25); default false everywhere else
+                APP_MENU_PALETTES_ENABLED: "true", // AGF-S2-41: on only in this demo backend (J41); default false everywhere else
                 APP_MONETIZATION_OWNER_PLANS_VISIBLE: "true", // AGF Self-Service Phase A (J26): owner plans in this demo backend
                 APP_MONETIZATION_SELF_SERVICE_ENABLED: "true", // AGF Self-Service Phase A: on only in this demo backend (J26); default false everywhere else
                 DEMO_OWNER_PASSWORD: process.env.E2E_OWNER_PASSWORD,

@@ -73,7 +73,7 @@ export function MenuHeader({
             <ReceiptIcon className="h-5 w-5" />
 
             {orderCount > 0 && (
-              <span className="absolute -right-1 -top-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-emerald-700 px-1 text-xs font-bold text-white">
+              <span className="mp-brand absolute -right-1 -top-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-emerald-700 px-1 text-xs font-bold text-white">
                 {orderCount}
               </span>
             )}

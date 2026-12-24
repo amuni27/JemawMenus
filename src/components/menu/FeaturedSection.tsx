@@ -35,7 +35,7 @@ export function FeaturedSection({ items, currency, onAddItem, addDisabledLabel }
     return (
         <section
             aria-labelledby={headingId}
-            className="mb-10 sm:mb-12 rounded-2xl bg-amber-50 p-3 ring-1 ring-amber-100 sm:p-4"
+            className="mp-picks mb-10 sm:mb-12 rounded-2xl bg-amber-50 p-3 ring-1 ring-amber-100 sm:p-4"
         >
             <div className="mb-3 sm:mb-4">
                 <h2 id={headingId} className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">

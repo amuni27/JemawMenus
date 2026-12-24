@@ -29,7 +29,7 @@ const layout = (page: Page, categoryId?: string) => page.evaluate((id) => {
         atEnd: Math.abs(window.scrollY + window.innerHeight - document.documentElement.scrollHeight) < 3,
     };
 }, categoryId);
-const highlighted = (page: Page) => page.locator("[data-cat-tab].bg-emerald-700").evaluateAll((tabs) => tabs.map((t) => t.getAttribute("data-cat-tab")));
+const highlighted = (page: Page) => page.locator("[data-cat-tab][aria-current=true]").evaluateAll((tabs) => tabs.map((t) => t.getAttribute("data-cat-tab")));
 const settle = (page: Page) => page.waitForTimeout(1500); // longer than a smooth scroll takes
 
 /** Scrolls back up in steps, as a guest does. */
