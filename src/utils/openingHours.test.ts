@@ -160,14 +160,62 @@ describe("openingStatus", () => {
         expect(openingStatus(ny, new Date("2026-03-08T07:00:00Z")).status).toBe("closed");
     });
 
-    // PRE-RELEASE REVIEW ITEM (AGF-S2-39 D7, accepted by the PO): this records a known limit, not the ideal behaviour.
-    // On 2026-11-01 New York repeats 01:00–02:00, so a shift ending at 01:30 shows as open again for 30 minutes.
-    it("KNOWN LIMIT (US autumn change): a closing time between 01:00 and 02:00 is passed twice", () => {
-        const ny = biz(week({ SATURDAY: ["18:00", "01:30"] }), { timeZone: "America/New_York" });
-        const status = (utc: string) => openingStatus(ny, new Date(utc)).status;
-        expect(status("2026-11-01T05:29:00Z")).toBe("open");   // 01:29 EDT
-        expect(status("2026-11-01T05:30:00Z")).toBe("closed"); // 01:30 EDT, the real closing
-        expect(status("2026-11-01T06:00:00Z")).toBe("open");   // 01:00 EST, the repeated hour: wrong for 30 minutes
-        expect(status("2026-11-01T06:30:00Z")).toBe("closed"); // 01:30 EST
+    // Risk R-C14 (formerly a known limit, AGF-S2-39 D7). On 2026-11-01 New York repeats 01:00–02:00:
+    // 05:00–06:00 UTC is the first pass (EDT), 06:00–07:00 UTC the second (EST).
+    describe("on the US autumn change night", () => {
+        const saturday = (start: string, end: string, timeZone = "America/New_York") =>
+            biz(week({ SATURDAY: [start, end] }), { timeZone });
+        const status = (b: ReturnType<typeof biz>, utc: string) => openingStatus(b, new Date(utc)).status;
+
+        it("stays closed when a closing time comes round again", () => {
+            const until0130 = saturday("18:00", "01:30");
+            expect(status(until0130, "2026-11-01T05:29:59Z")).toBe("open");   // 01:29 EDT
+            expect(status(until0130, "2026-11-01T05:30:00Z")).toBe("closed"); // 01:30 EDT, the real closing
+            expect(status(until0130, "2026-11-01T06:00:00Z")).toBe("closed"); // 01:00 EST
+            expect(status(until0130, "2026-11-01T06:29:00Z")).toBe("closed"); // 01:29 EST
+            expect(status(until0130, "2026-11-01T07:00:00Z")).toBe("closed"); // 02:00 EST
+            // the last minute of the hour
+            expect(status(saturday("18:00", "01:59"), "2026-11-01T06:00:00Z")).toBe("closed");
+        });
+
+        it("names the next opening while the hour repeats", () => {
+            const both = biz(week({ SATURDAY: ["18:00", "01:30"], SUNDAY: ["10:00", "22:00"] }), { timeZone: "America/New_York" });
+            expect(openingStatus(both, new Date("2026-11-01T06:10:00Z"))).toEqual({
+                status: "closed", label: "Closed · opens 10:00", today: "Today 10:00–22:00",
+            });
+        });
+
+        it("stays open through both passes until a 02:00 or later closing", () => {
+            for (const end of ["02:00", "03:00"]) {
+                const late = saturday("18:00", end);
+                expect(status(late, "2026-11-01T05:30:00Z")).toBe("open");
+                expect(status(late, "2026-11-01T06:00:00Z")).toBe("open");
+                expect(status(late, "2026-11-01T06:59:00Z")).toBe("open");
+            }
+            expect(status(saturday("18:00", "02:00"), "2026-11-01T07:00:00Z")).toBe("closed");
+            expect(status(saturday("18:00", "03:00"), "2026-11-01T07:59:00Z")).toBe("open");
+            expect(status(saturday("18:00", "03:00"), "2026-11-01T08:00:00Z")).toBe("closed");
+        });
+
+        it("doesn't close again after opening during the first pass", () => {
+            const early = biz(week({ SUNDAY: ["01:30", "05:00"] }), { timeZone: "America/New_York" });
+            expect(status(early, "2026-11-01T05:29:00Z")).toBe("closed");
+            expect(status(early, "2026-11-01T05:30:00Z")).toBe("open");
+            expect(status(early, "2026-11-01T06:00:00Z")).toBe("open");
+        });
+
+        it("follows each US zone's own change, and ignores zones without one", () => {
+            const chicago = saturday("18:00", "01:30", "America/Chicago"); // repeats at 07:00 UTC
+            expect(status(chicago, "2026-11-01T06:29:00Z")).toBe("open");
+            expect(status(chicago, "2026-11-01T07:00:00Z")).toBe("closed");
+            const phoenix = saturday("18:00", "01:30", "America/Phoenix"); // UTC-7, no change
+            expect(status(phoenix, "2026-11-01T08:29:00Z")).toBe("open");
+            expect(status(phoenix, "2026-11-01T08:30:00Z")).toBe("closed");
+        });
+
+        it("reads the same hours normally a week later", () => {
+            expect(status(saturday("18:00", "01:30"), "2026-11-08T06:29:00Z")).toBe("open");   // 01:29 EST
+            expect(status(saturday("18:00", "01:30"), "2026-11-08T06:30:00Z")).toBe("closed");
+        });
     });
 });
