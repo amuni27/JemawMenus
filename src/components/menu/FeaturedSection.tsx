@@ -46,12 +46,13 @@ export function FeaturedSection({ items, currency, onAddItem, addDisabledLabel }
                 </p>
             </div>
 
+            {/* relative: keeps the hidden price labels inside the scrolling row, so they can't widen the page */}
             <ul
                 ref={listRef}
                 tabIndex={scrollable ? 0 : undefined}
                 aria-label={scrollable ? "Chef's picks, scroll for more" : undefined}
                 className="
-                    -mx-1 flex snap-x snap-mandatory gap-3 overflow-x-auto px-1 pb-1
+                    relative -mx-1 flex snap-x snap-mandatory gap-3 overflow-x-auto px-1 pb-1
                     focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500
                     sm:mx-0 sm:grid sm:snap-none sm:grid-cols-2 sm:gap-4 sm:overflow-visible sm:px-0 sm:pb-0
                     lg:grid-cols-3 xl:grid-cols-4

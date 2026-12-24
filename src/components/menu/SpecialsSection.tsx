@@ -50,8 +50,9 @@ export function SpecialsSection({ items, currency, onAddItem, addDisabledLabel, 
                     ))}
                 </ul>
             )}
+            {/* relative: as in FeaturedSection, keeps hidden price labels inside the row */}
             {items.length > 0 && (
-            <ul className="-mx-1 flex snap-x snap-mandatory gap-3 overflow-x-auto px-1 pb-1 sm:mx-0 sm:grid sm:snap-none sm:grid-cols-2 sm:gap-4 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-3 xl:grid-cols-4">
+            <ul className="relative -mx-1 flex snap-x snap-mandatory gap-3 overflow-x-auto px-1 pb-1 sm:mx-0 sm:grid sm:snap-none sm:grid-cols-2 sm:gap-4 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-3 xl:grid-cols-4">
                 {items.map((item) => (
                     <li key={item.id} className="w-[70%] shrink-0 snap-start sm:w-auto">
                         <MenuItemCard item={item} currency={currency} onAddItem={onAddItem} addDisabledLabel={addDisabledLabel} showSpecialNote />
