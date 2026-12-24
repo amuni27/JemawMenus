@@ -1,8 +1,9 @@
-import {useEffect, useRef, useState} from "react";
+import {Suspense, useEffect, useRef, useState} from "react";
 import {Link, Outlet, useLocation, useNavigate} from "react-router-dom";
 import {Settings, HelpCircle, User, LogOut} from "lucide-react";
 import {useAuth} from "../../app/context/AuthContext.tsx";
 import NotFound from "../NotFound.tsx";
+import PageLoading from "../PageLoading.tsx";
 import EmailVerificationBanner from "../auth/EmailVerificationBanner";
 import restaurantAdsApi from "../../api/restaurantAdsApi";
 import planApi from "../../api/planApi";
@@ -229,7 +230,8 @@ export default function AdminLayout() {
                             </button>
                         </div>
                     )}{/* AGF FE-2 */}
-                    {auth.business?.id && tenantSlug !== auth.business.id ? <NotFound context="owner"/> : <Outlet/>}
+                    {auth.business?.id && tenantSlug !== auth.business.id ? <NotFound context="owner"/>
+                        : <Suspense fallback={<PageLoading/>}><Outlet/></Suspense>}{/* AGF-S2-40: the side menu stays while a page loads */}
                 </div>
             </main>
         </div>
