@@ -116,12 +116,13 @@ test.describe("J40 guest menu width, several offers", () => {
                     expect(await scrolls(), `${section}: the row scrolls`).toBe(isPhone);
                     await list.scrollIntoViewIfNeeded();
                     if (isPhone) {
-                        const touch = await page.context().newCDPSession(page);
-                        await expect(async () => { // finger-length swipes, one dish at a time
-                            const y = (await list.boundingBox())!.y + 150;
-                            await touch.send("Input.synthesizeScrollGesture", { x: 250, y, xDistance: -200, yDistance: 0, gestureSourceType: "touch" });
+                        // Wheel input, as in J37: simulated touch swipes don't move the row in CI's Linux browser
+                        await expect(async () => {
+                            const box = (await list.boundingBox())!;
+                            await page.mouse.move(box.x + box.width / 2, box.y + 150);
+                            await page.mouse.wheel(200, 0);
                             await expect(list.locator("li").last()).toBeInViewport({ ratio: 0.9, timeout: 500 });
-                        }, `${section}: swiping reaches the last dish`).toPass({ timeout: 15_000 });
+                        }, `${section}: scrolling sideways reaches the last dish`).toPass({ timeout: 15_000 });
                         expect(await page.evaluate(() => window.scrollX + window.visualViewport!.offsetLeft), `${section}: the page itself stays put`).toBe(0);
                     }
                     await expect(list.getByRole("article").filter({ hasText: section === "Specials" ? OTHER : PICK }), section).toContainText("Special price");
