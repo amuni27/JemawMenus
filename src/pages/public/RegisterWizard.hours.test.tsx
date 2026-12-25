@@ -24,8 +24,8 @@ const NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday
 const NO_OPEN_DAY = "Choose at least one open day, or select Open 24/7.";
 const fieldBox = (label: string) => screen.getByText(label).parentElement as HTMLElement;
 const typeInto = (label: string, value: string) => fireEvent.change(within(fieldBox(label)).getByRole("textbox"), { target: { value } });
-const next = () => fireEvent.click(screen.getByRole("button", { name: /next/i }));
-const submit = () => fireEvent.click(screen.getByRole("button", { name: "Complete Signup" }));
+const next = () => fireEvent.click(screen.getByRole("button", { name: /^Continue/ }));
+const submit = () => fireEvent.click(screen.getByRole("button", { name: "Complete signup" }));
 const day = (name: string) => screen.getByRole("checkbox", { name }) as HTMLInputElement;
 const time = (name: string) => screen.getByLabelText(name) as HTMLInputElement;
 const type = (name: string, value: string) => { fireEvent.change(time(name), { target: { value } }); fireEvent.blur(time(name)); };
@@ -121,10 +121,10 @@ describe("registration hours", () => {
     it("copy one day's hours to all open days (D6)", async () => {
         toHours();
         setDay("Monday", "18:00", "02:00");
-        expect(screen.queryByRole("button", { name: /Copy these hours/ })).toBeNull(); // no other open day
+        expect(screen.queryByRole("button", { name: /^Copy to all/ })).toBeNull(); // no other open day
         fireEvent.click(day("Friday"));
         fireEvent.click(day("Sunday"));
-        const copy = screen.getByRole("button", { name: "Copy these hours to all open days (Monday 18:00–02:00)" });
+        const copy = screen.getByRole("button", { name: "Copy to all open days (Monday 18:00–02:00)" });
         fireEvent.click(copy);
         expect(document.body.contains(copy)).toBe(true); // keyboard focus isn't lost
         expect(screen.getByRole("status").textContent).toBe("Monday's hours copied to all open days.");

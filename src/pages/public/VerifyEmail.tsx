@@ -42,11 +42,11 @@ export default function VerifyEmail() {
     );
   }, [token, user, refresh]);
 
-  // A signed-in owner goes back to their menus; /auth/login doesn't redirect signed-in users. brand-dark keeps AA contrast.
+  // A signed-in owner goes back to their menus; /auth/login doesn't redirect signed-in users.
   const signIn = (
     <Link
       to={user && business?.id ? `/${business.id}/admin/menus` : '/auth/login'}
-      className="block w-full rounded-md bg-brand-dark px-4 py-2 text-center text-sm font-medium text-white hover:bg-rose-700"
+      className="au-button au-wide bg-brand-dark text-white"
     >
       {user && business?.id ? 'Go to your menus' : 'Sign in'}
     </Link>
@@ -54,36 +54,40 @@ export default function VerifyEmail() {
 
   return (
     <AuthLayout>
-      <div className="space-y-6">
-        {state === 'verifying' && <h1 className="text-2xl font-bold">Verifying your email…</h1>}
-        {(state === 'verified' || state === 'already') && (
-          <>
-            <h1 className="text-2xl font-bold">{state === 'verified' ? 'Email verified' : 'Email already verified'}</h1>
-            <p role="status" className="rounded bg-emerald-50 p-3 text-sm text-emerald-800">
+      {state === 'verifying' && <h1>Verifying your email…</h1>}
+      {(state === 'verified' || state === 'already') && (
+        <>
+          <h1>{state === 'verified' ? 'Email verified' : 'Email already verified'}</h1>
+          <div className="au-stack">
+            <p role="status" className="au-note au-good">
               {state === 'verified' ? 'Thanks! Your email address is confirmed.' : 'Your email address was already confirmed.'}
             </p>
             {signIn}
-          </>
-        )}
-        {state === 'invalid' && (
-          <>
-            <h1 className="text-2xl font-bold">Verify your email</h1>
-            <p className="rounded bg-amber-50 p-3 text-sm text-amber-800">This verification link has expired or is invalid.</p>
-            <p className="text-sm text-gray-600">Links expire after 24 hours. {user ? 'Choose "Resend link" in your restaurant area to get a new one.' : 'Sign in and choose "Resend link" to get a new one.'}</p>
+          </div>
+        </>
+      )}
+      {state === 'invalid' && (
+        <>
+          <h1>Verify your email</h1>
+          <div className="au-stack">
+            <p className="au-note au-warn">This verification link has expired or is invalid.</p>
+            <p className="au-text">Links expire after 24 hours. {user ? 'Choose "Resend link" in your restaurant area to get a new one.' : 'Sign in and choose "Resend link" to get a new one.'}</p>
             {signIn}
-          </>
-        )}
-        {(state === 'unavailable' || state === 'error') && (
-          <>
-            <h1 className="text-2xl font-bold">Verify your email</h1>
-            <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">
+          </div>
+        </>
+      )}
+      {(state === 'unavailable' || state === 'error') && (
+        <>
+          <h1>Verify your email</h1>
+          <div className="au-stack">
+            <p role="alert" className="au-note au-bad">
               {state === 'unavailable'
                 ? "Email verification isn't available right now. Please try again later."
                 : "We couldn't verify your email right now. Please try the link again in a few minutes."}
             </p>
-          </>
-        )}
-      </div>
+          </div>
+        </>
+      )}
     </AuthLayout>
   );
 }

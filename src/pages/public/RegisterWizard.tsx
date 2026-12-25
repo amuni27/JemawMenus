@@ -1,20 +1,21 @@
 import {useEffect, useRef, useState} from "react";
 import { apiFieldNames, useFieldErrors } from "../../utils/fieldErrors";
-import { isStrongPassword, passwordChecks } from "../../utils/passwordPolicy";
+import { isStrongPassword } from "../../utils/passwordPolicy";
 import { GOOGLE_MAPS_FIND_URL, googleMapsUrlProblem } from "../../utils/googleMapsUrl";
 import { US_TIME_ZONES, defaultZoneForState, isUsZone } from "../../utils/timeZones";
 import { COUNTRIES, type CountryCode, US_STATES, isUsState, isUsZip, phoneMatchesCountry, phoneMessage, usZipProblem } from "../../utils/countryRules";
 import AuthLayout from "../../components/auth/AuthLayout";
-import {Input} from "../../components/ui/Input";
-import Button from "../../components/ui/Button";
+import { Field, PasswordField, PasswordRules, TextField } from "../../components/auth/AuthFields";
 import WeekHoursFields from "../../components/account/WeekHoursFields";
 import { type WeekHours, blankWeek, hoursProblems, submittedHours, toApiHours, weekText } from "../../utils/businessHours";
 import WizardStepper from "../../components/wizard/WizardStepper";
 import {useAuth} from "../../app/context/AuthContext";
 import {useToast} from "../../components/ui/ToastContext";
-import {useNavigate} from "react-router-dom";
+import {Link, useNavigate} from "react-router-dom";
 import PhoneInput, {isValidPhoneNumber} from "react-phone-number-input";
 import "react-phone-number-input/style.css";
+import etFlag from "../../assets/flags/et.svg";
+import usFlag from "../../assets/flags/us.svg";
 
 // ----- Types ---------------------------------------------------------------
 interface PersonalInfo {
@@ -53,40 +54,6 @@ interface WizardState {
     subdomain: string;
 }
 
-// ----- Password Validation (shared policy, AGF-S1-17) ----------------------
-const validatePasswordStrength = passwordChecks;
-
-function PasswordStrength({password}: { password: string }) {
-    const checks = validatePasswordStrength(password);
-
-    const ruleClass = (valid: boolean) =>
-        valid ? "text-green-600" : "text-gray-500";
-
-    return (
-        <div className="text-sm space-y-1 -mt-2">
-            <p className={ruleClass(checks.minLength)}>
-                {checks.minLength ? "✓" : "•"} At least 8 characters
-            </p>
-
-            <p className={ruleClass(checks.lowercase)}>
-                {checks.lowercase ? "✓" : "•"} One lowercase letter
-            </p>
-
-            <p className={ruleClass(checks.uppercase)}>
-                {checks.uppercase ? "✓" : "•"} One uppercase letter
-            </p>
-
-            <p className={ruleClass(checks.number)}>
-                {checks.number ? "✓" : "•"} One number
-            </p>
-
-            <p className={ruleClass(checks.symbol)}>
-                {checks.symbol ? "✓" : "•"} One symbol
-            </p>
-        </div>
-    );
-}
-
 // ----- Phone Validation (AGF-S2-12 CR1: Ethiopian or US numbers, D-CR1-3) ---
 const isValidPhoneFor = (country: CountryCode, phone?: string) =>
     !!phone && phoneMatchesCountry(country, phone) && isValidPhoneNumber(phone);
@@ -94,13 +61,11 @@ const isValidPhoneFor = (country: CountryCode, phone?: string) =>
 // The owner's own phone is optional and may be Ethiopian or American
 const isValidOwnerPhone = (phone: string) => isValidPhoneFor("ET", phone) || isValidPhoneFor("US", phone);
 
-// ----- Tailwind Classes ----------------------------------------------------
-const selectClass =
-    "w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm " +
-    "focus:outline-none focus:ring-2 focus:ring-blue-500";
-const phoneInputClass =
-    "w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm " +
-    "focus-within:border-blue-500 focus-within:ring-1 focus-within:ring-blue-500";
+// Copied from the installed country-flag-icons package (MIT), so the browser doesn't fetch them from its website (AGF-S2-48)
+const FLAGS = {
+    ET: ({title}: { title: string }) => <img src={etFlag} alt={title}/>,
+    US: ({title}: { title: string }) => <img src={usFlag} alt={title}/>,
+};
 
 // ----- Default State ------------------------------------------------------
 const defaultState: WizardState = {
@@ -129,7 +94,11 @@ const defaultState: WizardState = {
     subdomain: "",
 };
 
-const steps = [{label: "Personal"}, {label: "Business"}, {label: "Hours"}];
+const steps = [
+    {label: "Personal", title: "First, about you.", lead: "You'll sign in with this email and password."},
+    {label: "Business", title: "Now, your restaurant.", lead: "Guests see this name and phone number on your menu."},
+    {label: "Hours", title: "When are you open?", lead: "Choose your days and times. You can change them later."},
+];
 
 // Wizard step holding each backend registration field (AGF-S2-11)
 const FIELD_STEP: Record<string, number> = {
@@ -206,6 +175,15 @@ export default function RegisterWizard() {
         // eslint-disable-next-line react-hooks/exhaustive-deps -- only on a new attempt, not on every edit
     }, [attempt]);
 
+    // AGF-S2-48: a new step starts at its heading, so screen readers announce it
+    const title = useRef<HTMLHeadingElement>(null);
+    const shownStep = useRef(step);
+    useEffect(() => {
+        if (shownStep.current === step) return;
+        shownStep.current = step;
+        title.current?.focus();
+    }, [step]);
+
     const next = () => validateStep() && setStep((s) => Math.min(s + 1, 2));
     const back = () => setStep((s) => Math.max(s - 1, 0));
 
@@ -279,122 +257,113 @@ export default function RegisterWizard() {
         setData((d) => ({...d, [key]: value}));
 
     // ---------- Render ------------------------------------------------------
-    const renderStep = () => {
-        if (step === 0) {
-            const p = data.personal;
+    const p = data.personal;
+    const b = data.business;
+    const h = data.hours;
+    const us = b.country === "US";
+    const problems = {
+        phone: p.phone && !isValidOwnerPhone(p.phone) ? "Enter a valid Ethiopian or US phone number." : undefined,
+        confirm: p.confirm && p.password !== p.confirm ? "Passwords do not match." : undefined,
+        businessPhone: b.businessPhone && !isValidPhoneFor(b.country, b.businessPhone) ? phoneMessage(b.country) : undefined,
+        zip: us ? usZipProblem(b.postalCode) ?? undefined : undefined,
+        link: googleMapsUrlProblem(b.locationUrl) ?? undefined,
+    };
 
-            return (
-                <div className="space-y-4">
-                    <Input
-                        label="Full Name *"
-                        value={p.fullName}
-                        error={serverErrors.errorFor("fullName", p.fullName.trim())}
-                        onChange={(e) => update("personal", {...p, fullName: e.target.value})}
+    const renderPersonal = () => (
+        <div className="au-stack">
+            <TextField
+                label="Full Name *"
+                autoComplete="name"
+                aria-required
+                value={p.fullName}
+                error={serverErrors.errorFor("fullName", p.fullName.trim())}
+                onChange={(e) => update("personal", {...p, fullName: e.target.value})}
+            />
+
+            <TextField
+                label="Email *"
+                type="email"
+                autoComplete="email"
+                aria-required
+                value={p.email}
+                error={serverErrors.errorFor("email", p.email.trim().toLowerCase())}
+                onChange={(e) => update("personal", {...p, email: e.target.value})}
+            />
+
+            <Field label="Phone" error={problems.phone ?? serverErrors.errorFor("phoneNumber", p.phone.trim())}>
+                {(attributes) => (
+                    <PhoneInput
+                        {...attributes}
+                        flags={FLAGS}
+                        international
+                        defaultCountry="ET"
+                        countries={["ET", "US"]}
+                        countryCallingCodeEditable={false}
+                        value={p.phone}
+                        onChange={(value) => update("personal", {...p, phone: value || ""})}
+                        placeholder="Enter phone number"
+                        className="au-combo"
                     />
+                )}
+            </Field>
 
-                    <Input
-                        label="Email *"
-                        type="email"
-                        value={p.email}
-                        error={serverErrors.errorFor("email", p.email.trim().toLowerCase())}
-                        onChange={(e) => update("personal", {...p, email: e.target.value})}
-                    />
+            <PasswordField
+                label="Password *"
+                autoComplete="new-password"
+                aria-required
+                value={p.password}
+                error={serverErrors.errorFor("password", p.password)}
+                help={<PasswordRules password={p.password}/>}
+                onChange={(e) => update("personal", {...p, password: e.target.value})}
+            />
 
-                    <div>
-                        <label className="block text-sm font-medium mb-1">
-                            Phone
-                        </label>
+            <PasswordField
+                label="Confirm Password *"
+                autoComplete="new-password"
+                aria-required
+                value={p.confirm}
+                error={problems.confirm}
+                onChange={(e) => update("personal", {...p, confirm: e.target.value})}
+            />
+        </div>
+    );
 
-                        <PhoneInput
-                            international
-                            defaultCountry="ET"
-                            countries={["ET", "US"]}
-                            countryCallingCodeEditable={false}
-                            value={p.phone}
-                            onChange={(value) => update("personal", {...p, phone: value || ""})}
-                            placeholder="Enter phone number"
-                            className={phoneInputClass}
-                        />
+    const renderBusiness = () => {
+        // AGF-S2-12 CR1: switching country keeps what was typed for the other one (not sent), and clears a
+        // business phone that doesn't belong to the new country
+        // AGF-S2-26: follow the state's default unless the owner picked another zone
+        const zoneAfterStateChange = (state: string) =>
+            !b.timeZone || b.timeZone === defaultZoneForState(b.region) ? defaultZoneForState(state) : b.timeZone;
+        const chooseCountry = (country: CountryCode) => update("business", {
+            ...b, country, businessPhone: phoneMatchesCountry(country, b.businessPhone) ? b.businessPhone : "",
+        });
 
-                        {p.phone && !isValidOwnerPhone(p.phone) && (
-                            <p className="text-sm text-red-600 mt-1">
-                                Enter a valid Ethiopian or US phone number.
-                            </p>
-                        )}
-                        {serverErrors.errorFor("phoneNumber", p.phone.trim()) && (
-                            <p className="text-sm text-red-600 mt-1">{serverErrors.errorFor("phoneNumber", p.phone.trim())}</p>
-                        )}
-                    </div>
-
-                    <Input
-                        label="Password *"
-                        type="password"
-                        value={p.password}
-                        error={serverErrors.errorFor("password", p.password)}
-                        onChange={(e) => update("personal", {...p, password: e.target.value})}
-                    />
-
-                    <PasswordStrength password={p.password}/>
-
-                    <Input
-                        label="Confirm Password *"
-                        type="password"
-                        value={p.confirm}
-                        onChange={(e) => update("personal", {...p, confirm: e.target.value})}
-                    />
-
-                    {p.confirm && p.password !== p.confirm && (
-                        <p className="text-sm text-red-600 -mt-2">
-                            Passwords do not match.
-                        </p>
-                    )}
-                </div>
-            );
-        }
-
-        if (step === 1) {
-            const b = data.business;
-            const us = b.country === "US";
-            // AGF-S2-12 CR1: switching country keeps what was typed for the other one (not sent), and clears a
-            // business phone that doesn't belong to the new country
-            // AGF-S2-26: follow the state's default unless the owner picked another zone
-            const zoneAfterStateChange = (state: string) =>
-                !b.timeZone || b.timeZone === defaultZoneForState(b.region) ? defaultZoneForState(state) : b.timeZone;
-            const chooseCountry = (country: CountryCode) => update("business", {
-                ...b, country, businessPhone: phoneMatchesCountry(country, b.businessPhone) ? b.businessPhone : "",
-            });
-
-            return (
-                <div className="space-y-4">
-                    <div>
-                        <label htmlFor="register-country" className="block text-sm font-medium mb-1">Country *</label>
-                        <select
-                            id="register-country"
-                            value={b.country}
-                            onChange={(e) => chooseCountry(e.target.value as CountryCode)}
-                            className={selectClass}
-                        >
+        return (
+            <div className="au-stack">
+                <Field label="Country *" error={serverErrors.errorFor("country", b.country)}>
+                    {(attributes) => (
+                        <select {...attributes} className="au-box" value={b.country} onChange={(e) => chooseCountry(e.target.value as CountryCode)}>
                             {COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
                         </select>
-                        {serverErrors.errorFor("country", b.country) && (
-                            <p className="text-sm text-red-600 mt-1">{serverErrors.errorFor("country", b.country)}</p>
-                        )}
-                    </div>
+                    )}
+                </Field>
 
-                    <Input
-                        label="Business Name *"
-                        value={b.businessName}
-                        error={serverErrors.errorFor("businessName", b.businessName.trim())}
-                        onChange={(e) => update("business", {...b, businessName: e.target.value})}
-                    />
+                <TextField
+                    label="Business Name *"
+                    autoComplete="organization"
+                    aria-required
+                    value={b.businessName}
+                    error={serverErrors.errorFor("businessName", b.businessName.trim())}
+                    onChange={(e) => update("business", {...b, businessName: e.target.value})}
+                />
 
-                    <div>
-                        <label className="block text-sm font-medium mb-1">
-                            Business Phone *
-                        </label>
-
+                <Field label="Business Phone *" error={problems.businessPhone ?? serverErrors.errorFor("businessPhone", b.businessPhone.trim())}>
+                    {(attributes) => (
                         <PhoneInput
+                            {...attributes}
                             key={b.country}
+                            aria-required
+                            flags={FLAGS}
                             international
                             defaultCountry={b.country}
                             countries={[b.country]}
@@ -402,190 +371,175 @@ export default function RegisterWizard() {
                             value={b.businessPhone}
                             onChange={(value) => update("business", {...b, businessPhone: value || ""})}
                             placeholder="Enter business phone number"
-                            className={phoneInputClass}
+                            className="au-combo"
+                        />
+                    )}
+                </Field>
+
+                {us && (
+                    <>
+                        <TextField
+                            label="Street Address *"
+                            autoComplete="street-address"
+                            aria-required
+                            error={serverErrors.errorFor("streetAddress", b.address.trim())}
+                            value={b.address}
+                            onChange={(e) => update("business", {...b, address: e.target.value})}
                         />
 
-                        {b.businessPhone && !isValidPhoneFor(b.country, b.businessPhone) && (
-                            <p className="text-sm text-red-600 mt-1">{phoneMessage(b.country)}</p>
-                        )}
-                        {serverErrors.errorFor("businessPhone", b.businessPhone.trim()) && (
-                            <p className="text-sm text-red-600 mt-1">{serverErrors.errorFor("businessPhone", b.businessPhone.trim())}</p>
-                        )}
-                    </div>
+                        <TextField
+                            label="City *"
+                            autoComplete="address-level2"
+                            aria-required
+                            error={serverErrors.errorFor("city", b.city.trim())}
+                            value={b.city}
+                            onChange={(e) => update("business", {...b, city: e.target.value})}
+                        />
 
-                    {us && (
-                        <>
-                            <Input
-                                label="Street Address *"
-                                error={serverErrors.errorFor("streetAddress", b.address.trim())}
-                                value={b.address}
-                                onChange={(e) => update("business", {...b, address: e.target.value})}
-                            />
-
-                            <Input
-                                label="City *"
-                                error={serverErrors.errorFor("city", b.city.trim())}
-                                value={b.city}
-                                onChange={(e) => update("business", {...b, city: e.target.value})}
-                            />
-
-                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                                <div>
-                                    <label htmlFor="register-state" className="block text-sm font-medium mb-1">State *</label>
+                        <div className="au-two">
+                            <Field label="State *" error={serverErrors.errorFor("state", b.region.trim())}>
+                                {(attributes) => (
                                     <select
-                                        id="register-state"
+                                        {...attributes}
+                                        className="au-box"
+                                        aria-required
                                         value={b.region}
                                         onChange={(e) => update("business", {...b, region: e.target.value, timeZone: zoneAfterStateChange(e.target.value)})}
-                                        className={selectClass}
                                     >
                                         <option value="">Select a state</option>
                                         {US_STATES.map((s) => <option key={s.code} value={s.code}>{s.name}</option>)}
                                     </select>
-                                    {serverErrors.errorFor("state", b.region.trim()) && (
-                                        <p className="text-sm text-red-600 mt-1">{serverErrors.errorFor("state", b.region.trim())}</p>
-                                    )}
-                                </div>
+                                )}
+                            </Field>
 
-                                <Input
-                                    label="ZIP Code *"
-                                    inputMode="numeric"
-                                    autoComplete="postal-code"
-                                    maxLength={10}
-                                    error={usZipProblem(b.postalCode) ?? serverErrors.errorFor("zipcode", b.postalCode.trim())}
-                                    value={b.postalCode}
-                                    onChange={(e) => update("business", {...b, postalCode: e.target.value})}
-                                />
-                            </div>
+                            <TextField
+                                label="ZIP Code *"
+                                inputMode="numeric"
+                                autoComplete="postal-code"
+                                maxLength={10}
+                                aria-required
+                                error={problems.zip ?? serverErrors.errorFor("zipcode", b.postalCode.trim())}
+                                value={b.postalCode}
+                                onChange={(e) => update("business", {...b, postalCode: e.target.value})}
+                            />
+                        </div>
 
-                            {/* AGF-S2-26: pre-selected from the state; split states can pick another zone */}
-                            <div>
-                                <label htmlFor="register-time-zone" className="block text-sm font-medium mb-1">Time zone *</label>
+                        {/* AGF-S2-26: pre-selected from the state; split states can pick another zone */}
+                        <Field
+                            label="Time zone *"
+                            help="Pick another zone if your city uses a different one."
+                            error={serverErrors.errorFor("timeZone", b.timeZone)}
+                        >
+                            {(attributes) => (
                                 <select
-                                    id="register-time-zone"
+                                    {...attributes}
+                                    className="au-box"
+                                    aria-required
                                     value={b.timeZone}
                                     onChange={(e) => update("business", {...b, timeZone: e.target.value})}
-                                    className={selectClass}
                                 >
                                     <option value="">Select a time zone</option>
                                     {US_TIME_ZONES.map((z) => <option key={z.id} value={z.id}>{z.label}</option>)}
                                 </select>
-                                <p className="text-xs text-gray-500 mt-1">Pick another zone if your city uses a different one.</p>
-                                {serverErrors.errorFor("timeZone", b.timeZone) && (
-                                    <p className="text-sm text-red-600 mt-1">{serverErrors.errorFor("timeZone", b.timeZone)}</p>
-                                )}
-                            </div>
-                        </>
-                    )}
-
-                    {/* AGF-S2-12: find the restaurant in Google Maps (new tab), then paste its share link */}
-                    <div className="space-y-1">
-                        <a
-                            href={GOOGLE_MAPS_FIND_URL}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-sm font-medium text-blue-600 hover:underline"
-                        >
-                            Find Location on Google Maps
-                        </a>
-                        <Input
-                            label={us ? "Google Maps link (optional)" : "Google Maps link *"}
-                            placeholder="https://maps.app.goo.gl/…"
-                            maxLength={2048}
-                            value={b.locationUrl}
-                            error={googleMapsUrlProblem(b.locationUrl) ?? serverErrors.errorFor("locationUrl", b.locationUrl.trim())}
-                            onChange={(e) => update("business", {...b, locationUrl: e.target.value})}
-                        />
-                        <p className="text-xs text-gray-500">In Google Maps, open your restaurant, choose Share and paste the link here.</p>
-                    </div>
-                </div>
-            );
-        }
-
-        const h = data.hours;
-
-        return (
-            <div className="space-y-4">
-                <label className="flex items-center gap-2 text-sm font-medium">
-                    <input
-                        type="checkbox"
-                        checked={h.open247}
-                        onChange={(e) => update("hours", {...h, open247: e.target.checked})}
-                    />
-                    Open 24/7
-                </label>
-
-                {!h.open247 && (
-                    <WeekHoursFields
-                        week={h.days}
-                        onChange={(days) => update("hours", {...h, days})}
-                        attempt={attempt}
-                        serverError={(field) => serverErrors.errorFor(field, weekText(h.days))}
-                    />
+                            )}
+                        </Field>
+                    </>
                 )}
 
-                <div className="flex items-center gap-2">
-                    <Input
-                        ref={shortNameInput}
-                        label="Restaurant short name *"
-                        value={data.subdomain}
-                        error={serverErrors.errorFor("customSubdomain", data.subdomain.trim().toLowerCase())
-                            ?? (attempt > 0 && !validShortName() ? SHORT_NAME_MESSAGE : undefined)}
-                        placeholder="your-restaurant"
-                        onChange={(e) => update("subdomain", e.target.value.toLowerCase())}
+                {/* AGF-S2-12: find the restaurant in Google Maps (new tab), then paste its share link */}
+                <div className="au-maps">
+                    <a href={GOOGLE_MAPS_FIND_URL} target="_blank" rel="noopener noreferrer" className="au-link">
+                        Find Location on Google Maps
+                    </a>
+                    <TextField
+                        label={us ? "Google Maps link (optional)" : "Google Maps link *"}
+                        placeholder="https://maps.app.goo.gl/…"
+                        maxLength={2048}
+                        aria-required={!us}
+                        value={b.locationUrl}
+                        error={problems.link ?? serverErrors.errorFor("locationUrl", b.locationUrl.trim())}
+                        help="In Google Maps, open your restaurant, choose Share and paste the link here."
+                        onChange={(e) => update("business", {...b, locationUrl: e.target.value})}
                     />
-
                 </div>
-                {/* AGF-S2-29: no promise of a working sub-domain until the permanent domain is decided (D2) */}
-                <p className="text-xs text-gray-500">
-                    Reserved for your future Agafari web address. Guests use your menu link and QR code.
-                </p>
             </div>
         );
     };
 
+    const renderHours = () => (
+        <div className="au-stack">
+            <label className="au-check au-always">
+                <input
+                    type="checkbox"
+                    checked={h.open247}
+                    onChange={(e) => update("hours", {...h, open247: e.target.checked})}
+                />
+                Open 24/7
+            </label>
+
+            {!h.open247 && (
+                <WeekHoursFields
+                    registration
+                    week={h.days}
+                    onChange={(days) => update("hours", {...h, days})}
+                    attempt={attempt}
+                    serverError={(field) => serverErrors.errorFor(field, weekText(h.days))}
+                />
+            )}
+
+            {/* AGF-S2-29: no promise of a working sub-domain until the permanent domain is decided (D2) */}
+            <TextField
+                ref={shortNameInput}
+                label="Restaurant short name *"
+                aria-required
+                value={data.subdomain}
+                error={serverErrors.errorFor("customSubdomain", data.subdomain.trim().toLowerCase())
+                    ?? (attempt > 0 && !validShortName() ? SHORT_NAME_MESSAGE : undefined)}
+                placeholder="your-restaurant"
+                help="Reserved for your future Agafari web address. Guests use your menu link and QR code."
+                onChange={(e) => update("subdomain", e.target.value.toLowerCase())}
+            />
+        </div>
+    );
+
+    const busy = loading || submitting;
+    const ready = step === 2 || validateStep();
+    const marked = step === 0 ? problems.phone || problems.confirm : problems.businessPhone || problems.zip || problems.link;
+
     return (
-        <AuthLayout>
-            <div className="max-w-xl mx-auto">
-                <WizardStepper steps={steps} current={step} completed={step}/>
+        <AuthLayout aside={
+            <>
+                <h1 ref={title} tabIndex={-1}>{steps[step].title}</h1>
+                <p className="au-lead">{steps[step].lead}</p>
+                <WizardStepper steps={steps} current={step}/>
+            </>
+        }>
+            <p className="au-help au-required">Fields marked * are required.</p>
+            {error && <p role="alert" className="au-note au-bad">{error}</p>}
 
-                {error && (
-                    <p className="bg-red-50 text-red-600 p-2 rounded mt-4">
-                        {error}
-                    </p>
-                )}
+            {[renderPersonal, renderBusiness, renderHours][step]()}
 
-                <div className="mt-6">{renderStep()}</div>
-
-                <div className="mt-8 flex justify-between">
-                    {step > 0 ? (
-                        <Button variant="secondary" onClick={back} disabled={loading || submitting}>
-                            Back
-                        </Button>
-                    ) : (
-                        <span/>
-                    )}
-
-                    {step < 2 ? (
-                        <Button onClick={next} disabled={!validateStep() || loading || submitting}>
-                            Next
-                        </Button>
-                    ) : (
-                        <Button onClick={complete} isLoading={submitting} disabled={loading}>
-                            Complete Signup
-                        </Button>
-                    )}
-                </div>
-
-                <p className="mt-6 text-center text-sm text-gray-500">
-                    Already have an account?{" "}
-                    <button
-                        onClick={() => nav("/auth/login")}
-                        className="font-semibold hover:underline"
-                    >
-                       <span className="text-brand">Log in</span>
+            <div className="au-actions">
+                {step > 0 && <button type="button" className="au-button au-back" onClick={back} disabled={busy}>Back</button>}
+                {step < 2 ? (
+                    <button type="button" className="au-button" onClick={next} disabled={!ready || busy}>
+                        Continue<span className="au-sr"> to the next step</span>
                     </button>
-                </p>
+                ) : (
+                    <button type="button" className="au-button" onClick={complete} disabled={busy}>
+                        {submitting ? "Complete signup…" : "Complete signup"}
+                    </button>
+                )}
             </div>
+            {!ready && (
+                <p className="au-help au-why">
+                    {marked ? "Correct the marked fields to continue." : "Fill in the required fields to continue."}
+                </p>
+            )}
+
+            <p className="au-switch">
+                Already have an account? <Link className="au-link" to="/auth/login">Log in</Link>
+            </p>
         </AuthLayout>
     );
 }

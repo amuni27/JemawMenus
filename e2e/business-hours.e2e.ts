@@ -73,11 +73,11 @@ async function toHoursStep(page: Page, email: string, password: string) {
     await field(page, "Email *").fill(email);
     await page.locator("input[type=password]").nth(0).fill(password);
     await page.locator("input[type=password]").nth(1).fill(password);
-    await page.getByRole("button", { name: "Next" }).click();
+    await page.getByRole("button", { name: "Continue" }).click();
     await field(page, "Business Name *").fill("J38 Late Bar");
     await page.getByPlaceholder("Enter business phone number").fill("+251911223344");
     await field(page, "Google Maps link *").fill(LINK);
-    await page.getByRole("button", { name: "Next" }).click();
+    await page.getByRole("button", { name: "Continue" }).click();
     const sent = { count: 0 };
     page.on("request", (r) => { if (r.url().endsWith("/api/auth/register")) sent.count++; });
     return sent;
@@ -111,7 +111,7 @@ test.describe.serial("J38 business hours past midnight", () => {
             await expect(closes(page, name)).toHaveValue("");
         }
 
-        const signup = page.getByRole("button", { name: "Complete Signup" });
+        const signup = page.getByRole("button", { name: "Complete signup" });
         await signup.click();
         await expect(page.getByRole("alert")).toHaveText("Choose at least one open day, or select Open 24/7.");
         await expect(day(page, "Monday")).toBeFocused();
@@ -126,7 +126,7 @@ test.describe.serial("J38 business hours past midnight", () => {
         await closes(page, "Friday").fill("02:00");
         await expect(page.getByText("Closes at 02:00 on Saturday.")).toBeVisible();
         await day(page, "Saturday").check();
-        await page.getByRole("button", { name: /Copy these hours to all open days \(Friday/ }).click();
+        await page.getByRole("button", { name: /^Copy to all open days \(Friday/ }).click();
         await expect(closes(page, "Saturday")).toHaveValue("02:00");
         await signup.click();
         await expect(page.getByText("Registration successful!")).toBeVisible();
@@ -230,7 +230,7 @@ test.describe("J38 business hours on a phone", () => {
 
         await field(page, "Restaurant short name *").focus();
         await page.keyboard.type(id);
-        await page.getByRole("button", { name: "Complete Signup" }).focus();
+        await page.getByRole("button", { name: "Complete signup" }).focus();
         await page.keyboard.press("Enter");
         await expect(closes(page, "Monday")).toBeFocused();
         await page.keyboard.type("0200AM");
@@ -240,7 +240,7 @@ test.describe("J38 business hours on a phone", () => {
         }
         expect(await errors()).toEqual([]);
         await page.screenshot({ path: "test-results/j38-registration-375.png", fullPage: true });
-        await page.getByRole("button", { name: "Complete Signup" }).focus();
+        await page.getByRole("button", { name: "Complete signup" }).focus();
         await page.keyboard.press("Enter");
         await expect(page.getByText("Registration successful!")).toBeVisible();
     });
