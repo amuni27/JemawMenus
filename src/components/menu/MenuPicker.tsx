@@ -65,7 +65,7 @@ export function MenuPicker({
                     <button
                         type="button"
                         onClick={() => setOpen(true)} //rounded-full border border-gray-200 shadow-sm
-                        className="order-2 sm:order-1 group inline-flex min-w-0 items-center gap-2  bg-white  py-2  transition hover:bg-gray-50 active:scale-[0.99]"
+                        className="mp-plain order-2 sm:order-1 group inline-flex min-w-0 items-center gap-2  bg-white  py-2  transition hover:bg-gray-50 active:scale-[0.99]"
                         aria-label="Select menu category"
                     >
                         {/* small dot like modern UI */}
