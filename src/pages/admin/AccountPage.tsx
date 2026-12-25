@@ -1,10 +1,20 @@
 import { useState, useEffect } from "react";
+import { displayCurrency } from "../../utils/currency";
+import { formatSubdomain } from "../../utils/subdomain";
+import { publicMenuUrl } from "../../utils/publicMenuUrl";
+import { shareUrl } from "../../utils/shareUrl";
+import CopyLinkButton from "../../components/ui/CopyLinkButton";
 import { useAuth } from "../../app/context/AuthContext";
 import UserProfileModal from "../../components/account/UserProfileModal";
 import ChangePasswordModal from "../../components/account/ChangePasswordModal";
 import BusinessProfileModal from "../../components/account/BusinessProfileModal";
+import { countryName, countryOf } from "../../utils/countryRules";
+import { timeZoneLabel } from "../../utils/timeZones";
 import BusinessLogoModal from "../../components/account/BusinessLogoModal";
+import BusinessLogo from "../../components/ui/BusinessLogo";
 import BusinessHoursModal from "../../components/account/BusinessHoursModal";
+import PlanLink from "../../components/plan/PlanLink";
+import { MenuColorsCard } from "../../components/menu/MenuColorsEntry";
 
 function InfoRow({ label, value }: { label: string; value?: string | null }) {
   return (
@@ -44,6 +54,8 @@ export default function AccountPage() {
   const auth = useAuth();
   const user = auth.user;
   const business = auth.business;
+  // AGF-S2-20: the configured guest menu address (null when the configuration is invalid)
+  const guestMenuUrl = business?.id ? publicMenuUrl(business.id) : null;
 
   useEffect(() => { auth.refresh(); }, []);
 
@@ -71,7 +83,8 @@ export default function AccountPage() {
         <h2 className="text-2xl font-bold text-gray-900">Account &amp; Settings</h2>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      {/* AGF-S2-35 (Defect F2): a shrinkable phone column, so long values (e.g. the guest link) can't widen the page */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {/* User Profile */}
         <Card title="User Profile" onEdit={() => setUserModal(true)}>
           <div className="flex items-center gap-4 mb-4">
@@ -91,26 +104,64 @@ export default function AccountPage() {
         <Card title="Business Profile" onEdit={() => setBusinessModal(true)}>
           <InfoRow label="Name" value={business.name} />
           <InfoRow label="Phone" value={business.businessPhone} />
-          <InfoRow label="Address" value={business.streetAddress} />
-          <InfoRow label="City" value={business.city} />
-          <InfoRow label="Region" value={business.state} />
-          <InfoRow label="Subdomain" value={business.customSubdomain ? `${business.customSubdomain}.menuqrs.com` : undefined} />
+          {/* AGF-S2-12 CR1: Ethiopian restaurants have no address rows (location = the Google Maps link) */}
+          <InfoRow label="Country" value={countryName(countryOf(business.country))} />
+          {countryOf(business.country) === "US" && (
+            <>
+              <InfoRow label="Address" value={business.streetAddress} />
+              <InfoRow label="City" value={business.city} />
+              <InfoRow label="State" value={business.state} />
+              <InfoRow label="ZIP Code" value={business.zipcode} />
+              <InfoRow label="Time zone" value={timeZoneLabel(business.timeZone)} />
+            </>
+          )}
+          {/* AGF-S2-10: the stored host as-is (no second domain); the guest link is built exactly like the QR code */}
+          <InfoRow label="Subdomain" value={formatSubdomain(business.customSubdomain)} />
+          {business.id && (
+            <div className="flex items-center justify-between gap-3 py-2 border-b border-gray-100 last:border-0">
+              <span className="text-sm text-gray-500 shrink-0">Guest menu link</span>
+              {guestMenuUrl ? (
+                <span className="flex min-w-0 items-center gap-2">
+                  <a
+                    href={guestMenuUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="truncate text-sm font-medium text-blue-600 hover:underline"
+                  >
+                    {guestMenuUrl}
+                  </a>
+                  {/* AGF-S2-21: copies the share page (restaurant preview in chat apps); it opens the same guest menu */}
+                  <CopyLinkButton url={shareUrl(business.id)} successMessage="Guest menu link copied" />
+                </span>
+              ) : (
+                // AGF-S2-20: invalid configured address → no link and nothing to copy (fail closed)
+                <span className="text-sm text-gray-500">Guest menu link unavailable</span>
+              )}
+            </div>
+          )}
+          {/* AGF-S2-12 */}
+          <div className="flex items-center justify-between gap-3 py-2 border-b border-gray-100 last:border-0">
+            <span className="text-sm text-gray-500 shrink-0">Google Maps link</span>
+            {business.locationUrl ? (
+              <a href={business.locationUrl} target="_blank" rel="noopener noreferrer" className="min-w-0 break-all text-right text-sm font-medium text-blue-600 hover:underline">
+                {business.locationUrl}
+              </a>
+            ) : (
+              <span className="text-sm font-medium text-gray-900">—</span>
+            )}
+          </div>
+          <InfoRow label="Currency" value={displayCurrency(business.currency)} />
         </Card>
 
         {/* Business Logo */}
         <Card title="Business Logo" onEdit={() => setLogoModal(true)}>
           <div className="flex items-center justify-center py-4">
-            {(business as any).logoUrl ? (
-              <img
-                src={(business as any).logoUrl}
-                alt="Business logo"
-                className="h-24 w-24 rounded-2xl object-cover border border-gray-200 shadow-sm"
-              />
-            ) : (
-              <div className="h-24 w-24 rounded-2xl border-2 border-dashed border-gray-300 flex items-center justify-center bg-gray-50">
-                <span className="text-xs text-gray-400">No logo</span>
-              </div>
-            )}
+            {/* AGF-S2-01: the same logo guests see, or the initials when there is none */}
+            <BusinessLogo
+              name={business.name}
+              logoUrl={business.logoUrl}
+              className="h-24 w-24 rounded-2xl border border-gray-200 text-2xl shadow-sm"
+            />
           </div>
         </Card>
 
@@ -122,6 +173,11 @@ export default function AccountPage() {
             <p className="text-sm text-gray-400 py-2">Click Edit to view &amp; update hours.</p>
           )}
         </Card>
+
+        {/* ONB Phase 1: plans are managed in Subscription & Plans (hidden unless plans are visible) */}
+        <PlanLink plansHref={`/${business.id}/admin/plans`} />
+        {/* AGF-S2-41: hidden unless menu palettes are on */}
+        <MenuColorsCard businessId={business.id} />
       </div>
 
       {/* Security */}

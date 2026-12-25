@@ -6,7 +6,7 @@ import {
   fetchItems, fetchPublicItems, fetchPublicRequestById,
 } from "../services/apiService";
 
-import {Menu, Category, MenuItem, ItemStatus, MenuDto} from "../types/menu";
+import {Menu, Category, MenuItem, MenuDto} from "../types/menu";
 
 class MenuService {
   // ================= MENUS =================
@@ -21,6 +21,16 @@ class MenuService {
 
   getMenu(menuId: string) {
     return fetchRequestById("/menus/", menuId); // -> /menus/{id}
+  }
+
+  /** AGF-S2-17: the owner's own menu as guests would see it once published (owner-only endpoint) */
+  previewMenu(menuId: string) {
+    return fetchItems(`/menus/${menuId}/preview`);
+  }
+
+  /** AGF-S2-18: copies the menu with all categories and items into a new, unpublished menu */
+  duplicateMenu(menuId: string, name: string) {
+    return postRequest(`/menus/${menuId}/duplicate`, { name });
   }
 
   createMenu(data: MenuDto) {
@@ -87,10 +97,6 @@ class MenuService {
     return deleteRequest("/items/", itemId);
   }
 
-  updateItemStatus(itemId: string, status: ItemStatus) {
-    // If you have a dedicated endpoint like /items/{id}/status:
-    return updateRequest(`/items/${itemId}`, { status });
-  }
 }
 
 const menuApi = new MenuService();

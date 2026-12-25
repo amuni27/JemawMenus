@@ -1,44 +1,19 @@
-import clsx from "clsx";
-
-interface Step {
-  label: string;
-}
 interface Props {
-  steps: Step[];
-  current: number;
-  completed: number; // highest completed index
-  onStepClick?: (index: number) => void;
+    steps: { label: string }[];
+    current: number;
 }
 
-export default function WizardStepper({ steps, current, completed, onStepClick }: Props) {
-  return (
-    <div className="flex items-center justify-center gap-4 mb-8">
-      {steps.map((step, idx) => {
-        const state = idx < completed ? "done" : idx === current ? "active" : "pending";
-        return (
-          <div key={step.label} className="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={!onStepClick}
-              onClick={() => onStepClick?.(idx)}
-              className={clsx(
-                "w-8 h-8 rounded-full flex items-center justify-center text-sm font-semibold border-2",
-                {
-                  "bg-brand text-white border-brand": state === "active",
-                  "bg-green-500 text-white border-green-500": state === "done",
-                  "bg-gray-200 text-gray-600 border-gray-200": state === "pending",
-                }
-              )}
-            >
-              {state === "done" ? "✓" : idx + 1}
-            </button>
-            <span className="text-sm font-medium text-gray-700 hidden sm:inline">{step.label}</span>
-            {idx !== steps.length - 1 && (
-              <div className="w-8 h-px bg-gray-300 sm:w-12" aria-hidden />
-            )}
-          </div>
-        );
-      })}
-    </div>
-  );
+/** AGF-S2-48: the registration steps as a list; the current one is marked and finished ones say so. Styled in auth.css. */
+export default function WizardStepper({ steps, current }: Props) {
+    return (
+        <ol className="au-steps" aria-label="Registration steps">
+            {steps.map(({ label }, i) => (
+                <li key={label} className={i < current ? "au-done" : undefined} aria-current={i === current ? "step" : undefined}>
+                    <b aria-hidden="true">{i + 1}</b>
+                    <span><span className="au-sr">Step {i + 1} of {steps.length}: </span>{label}</span>
+                    {i < current && <em>Done</em>}
+                </li>
+            ))}
+        </ol>
+    );
 }

@@ -1,26 +1,54 @@
-import {useEffect, useState} from "react";
+import {useEffect, useRef, useState} from "react";
 import {Link, useNavigate, useParams} from "react-router-dom";
-import {Menu} from "../../types/menu";
+import {Menu, MenuDuplicateResult} from "../../types/menu";
 import menuApi from "../../api/menuApi";
-import MenuQrModal from "../../components/menu/MenuQrModal";
 import {useAuth} from "../../app/context/AuthContext";
 import DeleteCategoryModal from "../../components/menu/DeleteCategoryModal.tsx";
 import {useMenus} from "../../hooks/useMenus";
+import LoadError from "../../components/ui/LoadError";
+import MenuStatusBadge from "../../components/menu/MenuStatusBadge";
+import {errorMessage} from "../../utils/errorMessage";
+import DuplicateMenuDialog from "../../components/menu/DuplicateMenuDialog";
+import {useToast} from "../../components/ui/ToastContext";
 
 export default function MenusListPage() {
-    const nav = useNavigate();
     const auth = useAuth();
     const {tenantSlug} = useParams();
     const {deleteMenu} = useMenus();
 
     const [menus, setMenus] = useState<Menu[]>([]);
-    const [qrMenu, setQrMenu] = useState<Menu | null>(null);
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState("");
 
     const [deleteOpen, setDeleteOpen] = useState(false);
     const [deleting, setDeleting] = useState<Menu>();
     const [deleteLoading, setDeleteLoading] = useState(false);
     const [deleteError, setDeleteError] = useState("");
+
+    // AGF-S2-18: duplicate a menu; Cancel returns focus to the button that opened the dialog
+    const navigate = useNavigate();
+    const toast = useToast();
+    const [duplicating, setDuplicating] = useState<Menu | null>(null);
+    const duplicateTrigger = useRef<HTMLButtonElement | null>(null);
+
+    const openDuplicate = (menu: Menu, button: HTMLButtonElement) => {
+        duplicateTrigger.current = button;
+        setDuplicating(menu);
+    };
+
+    const closeDuplicate = () => {
+        setDuplicating(null);
+        duplicateTrigger.current?.focus();
+    };
+
+    const duplicated = ({menu, itemsCopied, imagesNotCopied}: MenuDuplicateResult) => {
+        const images = imagesNotCopied > 0
+            ? `. ${imagesNotCopied} image${imagesNotCopied === 1 ? "" : "s"} couldn't be copied.`
+            : "";
+        toast(`Menu duplicated: ${itemsCopied} item${itemsCopied === 1 ? "" : "s"} copied${images}`);
+        setDuplicating(null);
+        navigate(`/${auth.business?.id ?? menu.businessId}/admin/menus/${menu.id}`);
+    };
 
     const openDelete = (menu: Menu) => {
         setDeleting(menu);
@@ -34,20 +62,23 @@ export default function MenusListPage() {
         setDeleteError("");
     };
 
+    // Failures show an error with Retry instead of loading forever (AGF-S1-11);
+    // an expired session is handled by the route guard
     const load = async () => {
         setLoading(true);
-        const response = await menuApi.listMenus();
-        if (response.status === 401) {
-            nav("/auth/login");
-            return;
+        setLoadError("");
+        try {
+            const response = await menuApi.listMenus();
+            setMenus(response.data);
+        } catch (err) {
+            setLoadError(errorMessage(err, "Failed to load menus"));
+        } finally {
+            setLoading(false);
         }
-        setMenus(response.data);
-        setLoading(false);
     };
 
     useEffect(() => {
         load();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [tenantSlug]);
 
     const confirmDelete = async () => {
@@ -82,7 +113,7 @@ export default function MenusListPage() {
 
                 <Link
                     to={`/${tenantSlug}/admin/menus/new`}
-                    className="inline-flex items-center justify-center rounded-lg bg-brand px-4 py-2 text-white hover:bg-brand-dark w-full sm:w-auto"
+                    className="inline-flex items-center justify-center rounded-lg bg-brand-dark px-4 py-2 text-white hover:bg-rose-700 w-full sm:w-auto"
                 >
                     Create Menu
                 </Link>
@@ -91,12 +122,14 @@ export default function MenusListPage() {
             {/* Content */}
             {loading ? (
                 <p className="text-gray-600">Loading...</p>
+            ) : loadError ? (
+                <LoadError message={loadError} onRetry={load}/>
             ) : menus.length === 0 ? (
                 <div className="rounded-2xl border border-gray-200 bg-white p-6 text-center">
                     <p className="mb-4 text-gray-700">No menus yet.</p>
                     <Link
                         to={`/${tenantSlug}/admin/menus/new`}
-                        className="inline-flex items-center justify-center rounded-lg bg-brand px-4 py-2 text-white hover:bg-brand-dark w-full sm:w-auto"
+                        className="inline-flex items-center justify-center rounded-lg bg-brand-dark px-4 py-2 text-white hover:bg-rose-700 w-full sm:w-auto"
                     >
                         Create your first menu
                     </Link>
@@ -108,6 +141,7 @@ export default function MenusListPage() {
                         {menus.map((menu) => (
                             <div
                                 key={menu.id}
+                                data-menu-row
                                 className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm"
                             >
                                 <div className="flex items-start justify-between gap-4">
@@ -120,11 +154,20 @@ export default function MenusListPage() {
                                             {menu.name}
                                         </Link>
                                         <p className="mt-1 text-sm text-gray-500">
-                                            {menu.menuType?.name}
+                                            {menu.menuTypeName ?? menu.menuType?.name}
                                         </p>
+                                        <div className="mt-2"><MenuStatusBadge menu={menu}/></div>
                                     </div>
 
-                                    <div className="flex shrink-0 items-center gap-3">
+                                    <div className="flex shrink-0 flex-wrap items-center justify-end gap-3">
+                                        <button
+                                            type="button"
+                                            aria-label={`Duplicate ${menu.name}`}
+                                            onClick={(e) => openDuplicate(menu, e.currentTarget)}
+                                            className="text-sm font-medium text-gray-700 hover:underline"
+                                        >
+                                            Duplicate
+                                        </button>
                                         <Link
                                             to={`/${tenantSlug}/admin/menus/${menu.id}/edit`}
                                             className="text-sm font-medium text-indigo-600 hover:underline"
@@ -141,10 +184,6 @@ export default function MenusListPage() {
                                     </div>
                                 </div>
 
-                                {/* Optional: extra actions row (if you later add QR, etc.) */}
-                                {/* <div className="mt-3 flex gap-2">
-                  <button onClick={() => setQrMenu(menu)} className="text-sm text-blue-600">QR</button>
-                </div> */}
                             </div>
                         ))}
                     </div>
@@ -161,6 +200,9 @@ export default function MenusListPage() {
                                 <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
                                     Type
                                 </th>
+                                <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
+                                    Status
+                                </th>
                                 <th className="px-6 py-3 text-right text-xs font-medium uppercase tracking-wider text-gray-500">
                                     Actions
                                 </th>
@@ -169,7 +211,7 @@ export default function MenusListPage() {
 
                             <tbody className="divide-y divide-gray-200 bg-white">
                             {menus.map((menu) => (
-                                <tr key={menu.id} className="hover:bg-gray-50/60">
+                                <tr key={menu.id} data-menu-row className="hover:bg-gray-50/60">
                                     <td className="px-6 py-4 text-sm font-medium text-gray-900">
                                         <Link
                                             to={`/${auth.business?.id}/admin/menus/${menu.id}`}
@@ -180,11 +222,23 @@ export default function MenusListPage() {
                                     </td>
 
                                     <td className="px-6 py-4 text-sm text-gray-500">
-                                        {menu.menuType?.name}
+                                        {menu.menuTypeName ?? menu.menuType?.name}
+                                    </td>
+
+                                    <td className="px-6 py-4 text-sm">
+                                        <MenuStatusBadge menu={menu}/>
                                     </td>
 
                                     <td className="px-6 py-4 text-right text-sm font-medium">
                                         <div className="inline-flex items-center gap-4">
+                                            <button
+                                                type="button"
+                                                aria-label={`Duplicate ${menu.name}`}
+                                                onClick={(e) => openDuplicate(menu, e.currentTarget)}
+                                                className="text-gray-700 hover:underline"
+                                            >
+                                                Duplicate
+                                            </button>
                                             <Link
                                                 to={`/${tenantSlug}/admin/menus/${menu.id}/edit`}
                                                 className="text-indigo-600 hover:underline"
@@ -209,12 +263,12 @@ export default function MenusListPage() {
                 </>
             )}
 
-            {/* QR modal */}
-            {qrMenu && tenantSlug && (
-                <MenuQrModal
-                    tenantSlug={tenantSlug}
-                    menuId={qrMenu.id}
-                    onClose={() => setQrMenu(null)}
+            {duplicating && (
+                <DuplicateMenuDialog
+                    key={duplicating.id}
+                    menu={duplicating}
+                    onClose={closeDuplicate}
+                    onDuplicated={duplicated}
                 />
             )}
 
