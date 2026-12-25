@@ -1,9 +1,14 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ADMIN_TOKEN_KEY, adminApi } from '../../api/adminApi';
+import { PasswordField, TextField } from '../../components/auth/AuthFields';
+import AuthLayout from '../../components/auth/AuthLayout';
 import { errorMessage } from '../../utils/errorMessage';
 
 // AGF E4-M1: Super Admin sign-in. Not linked from public or owner pages; stores only the admin token (SC5).
+// AGF-S2-50: the owner sign-in's look. No password recovery or registration link: neither exists for administrators.
+
+const TABLE_CARDS = ['Selam Kitchen', 'Gonder House']; // made-up names
 
 export default function SuperAdminLogin() {
   const navigate = useNavigate();
@@ -28,27 +33,17 @@ export default function SuperAdminLogin() {
   };
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-gray-50 px-4">
-      <form onSubmit={submit} className="w-full max-w-sm space-y-5 rounded-2xl bg-white p-6 shadow">
-        <h1 className="text-2xl font-bold text-gray-900">Super Admin sign-in</h1>
-        {error && <p role="alert" className="rounded bg-red-50 p-2 text-sm text-red-700">{error}</p>}
-        <div>
-          <label htmlFor="sa-email" className="mb-1 block text-sm font-medium text-gray-700">Email</label>
-          <input id="sa-email" type="email" autoComplete="username" required value={email}
-                 onChange={(e) => setEmail(e.target.value)}
-                 className="w-full rounded-md border border-gray-300 px-3 py-2" />
+    <AuthLayout cards={TABLE_CARDS}>
+      <form onSubmit={submit}>
+        <h1>Super Admin sign-in</h1>
+        <p className="au-lead">For the Agafari team.</p>
+        <div className="au-stack">
+          {error && <p role="alert" className="au-note au-bad">{error}</p>}
+          <TextField label="Email" type="email" autoComplete="username" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} required />
+          <PasswordField label="Password" autoComplete="current-password" placeholder="********" value={password} onChange={(e) => setPassword(e.target.value)} required />
+          <button type="submit" className="au-button au-wide" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
         </div>
-        <div>
-          <label htmlFor="sa-password" className="mb-1 block text-sm font-medium text-gray-700">Password</label>
-          <input id="sa-password" type="password" autoComplete="current-password" required value={password}
-                 onChange={(e) => setPassword(e.target.value)}
-                 className="w-full rounded-md border border-gray-300 px-3 py-2" />
-        </div>
-        <button type="submit" disabled={busy}
-                className="w-full rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-700 disabled:opacity-60">
-          {busy ? 'Signing in…' : 'Sign in'}
-        </button>
       </form>
-    </main>
+    </AuthLayout>
   );
 }

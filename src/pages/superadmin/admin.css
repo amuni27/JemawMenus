@@ -1,0 +1,56 @@
+/* AGF-S2-50: the Super Admin portal's frame, in the owner dashboard's look (AdminLayout.tsx; Tailwind values in the comments).
+   A separate file on purpose: shared Tailwind styles count toward the guest menu's download limit, this loads only with the
+   portal. Every rule is about the frame; the pages inside keep their own styles. */
+
+.sa { display: flex; min-height: 100vh; min-height: 100dvh; background: #f9fafb; } /* gray-50 */
+.sa-side { display: flex; flex-direction: column; flex: none; position: sticky; top: 0; width: 256px; height: 100vh; height: 100dvh; overflow-y: auto;
+  overscroll-behavior: contain; padding: 24px 24px 32px; background: #f9fafb; border-right: 1px solid #e5e7eb; }
+.sa-side :focus-visible, .sa-bar :focus-visible { outline: 2px solid #111827; outline-offset: 2px; border-radius: 8px; }
+.sa-brand { margin-bottom: 16px; font-size: 14px; line-height: 20px; color: #4b5563; }
+.sa-brand b { display: block; font-size: 20px; line-height: 28px; color: #111827; }
+
+.sa-side nav p { margin: 14px 0 2px; padding: 0 12px; font-size: 12px; line-height: 16px; font-weight: 600; color: #4b5563; }
+.sa-side nav a { display: flex; align-items: center; justify-content: space-between; min-height: 40px; padding: 8px 12px; border-radius: 8px; line-height: 24px; color: #1f2937; }
+.sa-side nav a:hover { background: #f3f4f6; }
+.sa-side nav a[aria-current] { background: #e5e7eb; font-weight: 600; color: #111827; }
+.sa-badge { min-width: 22px; padding: 2px 7px; border-radius: 99px; background: #b91c1c; color: #fff; font-size: 12px; line-height: 18px; font-weight: 600; text-align: center; }
+
+.sa-foot { margin-top: auto; padding-top: 20px; }
+.sa-foot button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 8px 12px; margin-bottom: 8px; border-radius: 8px; font-size: 14px; color: #4b5563; }
+.sa-foot button:hover { background: #f3f4f6; color: #111827; }
+.sa-foot svg { width: 16px; height: 16px; }
+.sa-who { display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid #e5e7eb; border-radius: 16px; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / .05); }
+.sa-who i { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: #db2777; color: #fff; font-style: normal; font-weight: 600; } /* pink-600 */
+.sa-who div { min-width: 0; overflow-wrap: anywhere; }
+.sa-who b { display: block; font-size: 14px; line-height: 20px; font-weight: 500; color: #111827; }
+.sa-who span { display: block; font-size: 12px; line-height: 16px; color: #4b5563; }
+
+.sa-main { flex: 1; min-width: 0; }
+.sa-bar { display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 40px; background: #fff; border-bottom: 1px solid #e5e7eb; font-size: 14px; color: #4b5563; }
+.sa-page { max-width: 1152px; margin: 0 auto; padding: 24px 16px 48px; }
+.sa-page:focus { outline: none; } /* only receives the focus after a page is chosen in the menu */
+.sa-menu, .sa-close { display: none; place-items: center; width: 44px; height: 44px; border-radius: 8px; color: #374151; }
+.sa-menu svg, .sa-close svg { width: 20px; height: 20px; }
+.sa-shade { display: none; }
+
+@media (max-width: 1023px) {
+  .sa-bar { position: sticky; top: 0; z-index: 20; padding: 0 16px; }
+  .sa-menu { display: grid; margin-left: -12px; }
+  .sa-close { display: grid; position: absolute; top: 16px; right: 14px; }
+  .sa-side { position: fixed; inset: 0 auto 0 0; z-index: 40; width: 288px; max-width: calc(100vw - 56px); transform: translateX(-100%); visibility: hidden; transition: transform .2s, visibility 0s .2s; }
+  .sa-side nav a, .sa-foot button { min-height: 44px; }
+  .sa-open .sa-side { transform: none; visibility: visible; transition: transform .2s; }
+  .sa-open .sa-shade { display: block; position: fixed; inset: 0; z-index: 30; background: rgb(0 0 0 / .3); }
+  html:has(.sa-open) { overflow: hidden; }
+}
+/* Laptop windows: tighter, so everything including "Sign out" fits from 700 px; below that the sidebar scrolls */
+@media (min-width: 1024px) and (max-height: 860px) {
+  .sa-side { padding-block: 20px; }
+  .sa-brand { margin-bottom: 12px; }
+  .sa-side nav p { margin-top: 8px; }
+  .sa-side nav a { min-height: 34px; padding-block: 5px; }
+  .sa-foot { padding-top: 12px; }
+  .sa-foot button { min-height: 34px; padding-block: 5px; margin-bottom: 4px; }
+  .sa-who { padding: 8px 12px; }
+}
+@media (prefers-reduced-motion: reduce) { .sa-side, .sa-open .sa-side { transition: none; } }

@@ -7,7 +7,7 @@ import { adminApi } from '../../api/adminApi';
 
 export const SUMMARY_REFRESH_MS = 60_000;
 
-export default function ExceptionsNavLink({ className }: { className: (s: { isActive: boolean }) => string }) {
+export default function ExceptionsNavLink() {
   const [count, setCount] = useState(0);
 
   useEffect(() => {
@@ -22,11 +22,9 @@ export default function ExceptionsNavLink({ className }: { className: (s: { isAc
   }, []);
 
   return (
-    <NavLink to="/super-admin/exceptions" className={className} aria-label={count > 0 ? `Exceptions, ${count} unresolved` : undefined}>
+    <NavLink to="/super-admin/exceptions" aria-label={count > 0 ? `Exceptions, ${count} unresolved` : undefined}>
       Exceptions
-      {count > 0 && (
-        <span aria-hidden="true" className="ml-2 inline-block rounded-full bg-red-700 px-2 py-0.5 text-xs font-semibold text-white">{count}</span>
-      )}
+      {count > 0 && <span aria-hidden="true" className="sa-badge">{count}</span>}
     </NavLink>
   );
 }

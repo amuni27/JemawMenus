@@ -1,6 +1,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { settledAxe } from "./support/axe";
+import { openFromMenu } from "./support/admin";
 
 // AGF E4-M5 J22: Model 1 trials (trials and owner plan visibility on in the local E2E demo only). The admin sets Setting 1;
 // AGF BE-2 (register §45 D-3 B, §48): a newly registered restaurant gets no automatic trial; the owner verifies their email,
@@ -34,7 +35,7 @@ async function adminPage(browser: Browser): Promise<Page> {
 }
 
 async function configureSetting1(page: Page) {
-    await page.getByRole("link", { name: "Monetization" }).click();
+    await openFromMenu(page, "Monetization");
     const current = page.getByRole("region", { name: "Current configuration" });
     await expect(current).toBeVisible();
     if ((await current.textContent())?.includes("Setting 1")) return;
@@ -46,7 +47,7 @@ async function configureSetting1(page: Page) {
 
 // AGF FE-1 J27: Setting 2 registrations get no trial; the restaurant becomes eligible once the admin sets Setting 1.
 async function configureSetting2(page: Page) {
-    await page.getByRole("link", { name: "Monetization" }).click();
+    await openFromMenu(page, "Monetization");
     const current = page.getByRole("region", { name: "Current configuration" });
     await expect(current).toBeVisible();
     await page.getByRole("radio", { name: /Setting 2/ }).check();
@@ -105,7 +106,7 @@ test.describe("J22 Trials", () => {
         await expect(section).toContainText("All features stay available while plans are being introduced.");
         expect(await seriousViolations(page, "#plan")).toEqual([]);
 
-        await admin.getByRole("link", { name: "Subscriptions" }).click();
+        await openFromMenu(admin, "Subscriptions");
         await admin.getByLabel("Search restaurants").fill(name);
         await admin.getByRole("button", { name: "Search" }).click();
         await admin.getByRole("table", { name: "Restaurants" }).getByRole("button", { name: `Open ${name}` }).click();
@@ -142,7 +143,7 @@ test.describe("J22 Trials", () => {
         await expect(section).toContainText("Model 1 · Active");
         await expect(section).toContainText("Manual record, no payment verified");
 
-        await admin.getByRole("link", { name: "Audit log" }).click();
+        await openFromMenu(admin, "Audit log");
         const audit = admin.getByRole("table", { name: "Audit log" });
         await expect(audit).toContainText("TRIAL_STARTED");
         await expect(audit).toContainText("TRIAL_EXTENDED");
@@ -196,7 +197,7 @@ test.describe("J22 Trials", () => {
         await expect(section.getByRole("button", { name: "Start free trial" })).toHaveCount(0);
         expect(await seriousViolations(page, "#plan")).toEqual([]);
 
-        await admin.getByRole("link", { name: "Audit log" }).click();
+        await openFromMenu(admin, "Audit log");
         await expect(admin.getByRole("table", { name: "Audit log" })).toContainText("TRIAL_STARTED");
     });
 });

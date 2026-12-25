@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { AUTH_FILE } from "./support/owner";
 import { settledAxe } from "./support/axe";
+import { openFromMenu } from "./support/admin";
 
 // AGF E4-M2 J19: the Super Admin sets the platform monetization configuration. Setting 2 with Models 2 and 4, then
 // Setting 1; each save is confirmed, becomes a new version in the history and is audited. Owners can't change it. Works
@@ -27,7 +28,7 @@ test.describe("J19 Monetization configuration", () => {
         await page.getByRole("button", { name: "Sign in" }).click();
         await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
 
-        await page.getByRole("link", { name: "Monetization" }).click();
+        await openFromMenu(page, "Monetization");
         await expect(page.getByRole("heading", { name: "Monetization" })).toBeVisible();
         const current = page.getByRole("region", { name: "Current configuration" });
         await expect(current).toBeVisible();
@@ -67,7 +68,7 @@ test.describe("J19 Monetization configuration", () => {
         await expect(history.getByRole("row").nth(2)).toContainText("Model 2, Model 4");
         expect(await seriousViolations(page)).toEqual([]);
 
-        await page.getByRole("link", { name: "Audit log" }).click();
+        await openFromMenu(page, "Audit log");
         const audit = page.getByRole("table", { name: "Audit log" });
         await expect(audit).toContainText("MONETIZATION_CONFIG_CHANGED");
         await expect(audit).toContainText("SETTING_1 [MODEL_1] (was SETTING_2 [MODEL_2, MODEL_4])");

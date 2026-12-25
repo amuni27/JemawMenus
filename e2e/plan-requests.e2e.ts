@@ -1,6 +1,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { AUTH_FILE, BUSINESS_ID, RESTAURANT } from "./support/owner";
 import { settledAxe } from "./support/axe";
+import { openFromMenu } from "./support/admin";
 
 // AGF E4-M4 J21: owner plan requests. The admin enables Models 2 and 4; the owner (plans visible in the E2E demo only)
 // sees them without prices on Subscription & Plans (ONB Phase 1: "Free with Ads", "Ad-Free"), requests Model 4 (a request,
@@ -35,7 +36,7 @@ async function adminPage(browser: Browser): Promise<Page> {
 }
 
 async function configureModels2And4(page: Page) {
-    await page.getByRole("link", { name: "Monetization" }).click();
+    await openFromMenu(page, "Monetization");
     const current = page.getByRole("region", { name: "Current configuration" });
     await expect(current).toBeVisible();
     await page.getByRole("radio", { name: /Setting 2/ }).check();
@@ -51,7 +52,7 @@ async function configureModels2And4(page: Page) {
 
 /** Leaves the demo restaurant with no current subscription and no pending request. */
 async function clearRestaurant(page: Page) {
-    await page.getByRole("link", { name: "Subscriptions" }).click();
+    await openFromMenu(page, "Subscriptions");
     await page.getByRole("table", { name: "Restaurants" }).getByRole("button", { name: `Open ${RESTAURANT}` }).click();
     const detail = page.getByRole("region", { name: `${RESTAURANT} subscription` });
     await expect(detail.getByText(/No subscription|Configuration version/).first()).toBeVisible();
@@ -96,7 +97,7 @@ test.describe("J21 Owner plan requests", () => {
         await page.reload();
         await expect(section).toContainText("Request for Ad-Free sent on");
 
-        await admin.getByRole("link", { name: "Plan requests" }).click();
+        await openFromMenu(admin, "Plan requests");
         const table = admin.getByRole("table", { name: "Plan requests" });
         await expect(table).toContainText(RESTAURANT);
         expect(await seriousViolations(admin)).toEqual([]);
@@ -123,7 +124,7 @@ test.describe("J21 Owner plan requests", () => {
         await page.getByRole("dialog", { name: "Withdraw request" }).getByRole("button", { name: "Withdraw" }).click();
         await expect(section.getByRole("button", { name: "Request Free with Ads" })).toBeVisible();
 
-        await admin.getByRole("link", { name: "Audit log" }).click();
+        await openFromMenu(admin, "Audit log");
         const audit = admin.getByRole("table", { name: "Audit log" });
         await expect(audit).toContainText("OWNER_PLAN_REQUESTED");
         await expect(audit).toContainText("PLAN_REQUEST_FULFILLED");

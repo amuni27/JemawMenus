@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { AUTH_FILE } from "./support/owner";
 import { settledAxe } from "./support/axe";
+import { openFromMenu } from "./support/admin";
 
 // AGF E4-M3 J20: manual subscription records. The admin enables Model 4 (Setting 2), records a Model 4 subscription for
 // the demo restaurant (marked "Manual record, no payment verified"), sees it in the audit log, switches the configuration
@@ -21,7 +22,7 @@ async function seriousViolations(page: Page): Promise<string[]> {
 }
 
 async function configure(page: Page, setting: 1 | 2, models: string[] = []) {
-    await page.getByRole("link", { name: "Monetization" }).click();
+    await openFromMenu(page, "Monetization");
     const current = page.getByRole("region", { name: "Current configuration" });
     await expect(current).toBeVisible();
     await page.getByRole("radio", { name: new RegExp(`Setting ${setting}`) }).check();
@@ -37,7 +38,7 @@ async function configure(page: Page, setting: 1 | 2, models: string[] = []) {
 }
 
 async function openRestaurant(page: Page) {
-    await page.getByRole("link", { name: "Subscriptions" }).click();
+    await openFromMenu(page, "Subscriptions");
     await page.getByRole("table", { name: "Restaurants" }).getByRole("button", { name: `Open ${RESTAURANT}` }).click();
     const detail = page.getByRole("region", { name: `${RESTAURANT} subscription` });
     await expect(detail.getByText(/No subscription|Configuration version/).first()).toBeVisible();
@@ -91,7 +92,7 @@ test.describe("J20 Subscriptions", () => {
         await expect(page.getByLabel("Plan")).toBeVisible(); // a new record is possible only now
         expect(await seriousViolations(page)).toEqual([]);
 
-        await page.getByRole("link", { name: "Audit log" }).click();
+        await openFromMenu(page, "Audit log");
         const audit = page.getByRole("table", { name: "Audit log" });
         await expect(audit).toContainText("SUBSCRIPTION_CREATED");
         await expect(audit).toContainText("SUBSCRIPTION_UPDATED");
