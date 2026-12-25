@@ -1,21 +1,26 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import Modal from '../../components/ui/Modal';
+import { Download, RefreshCw, TriangleAlert } from 'lucide-react';
 import { errorMessage } from '../../utils/errorMessage';
 import {
   adminApi, type PublishGateMarket, type PublishGatePage, type PublishGateRow, type PublishGateSection, type PublishGateSignOffResult,
   type PublishGateSummary,
 } from '../../api/adminApi';
+import AdminDialog from './AdminDialog';
+import { dateTime, day, modelName, statusWord } from './adminFormat';
+import { AdminTable, Card, Done, Failed, PageHead, Pager, Pill, Problem, Tabs, Waiting } from './AdminParts';
 
 // AGF FE-4 (register §56–§58): the Super Admin reviews the read-only publishing-gate dry run (BE-6) per market and signs off
 // exactly the reviewed report (U-1: the fingerprint at review start is re-checked before the dialog opens, and again by the
 // server). The page reads the report, downloads the CSV and posts the sign-off; it never turns the gate or anything else on.
+// AGF-S2-54: the outcome first, then the steps to a sign-off. Only the server knows the report changed and only this page knows
+// which sections were opened, so a late answer (another market, section or report) must never count as reviewed.
 
 const PAGE_SIZE = 100; // U-5
 const VALIDITY_DAYS = 14; // BE-6 D-3
-const MARKETS: { value: PublishGateMarket; label: string }[] = [
-  { value: 'ET', label: 'Ethiopia (ET)' },
-  { value: 'US', label: 'United States (US)' },
+const MARKETS: { value: PublishGateMarket; label: string; place: string }[] = [
+  { value: 'ET', label: 'Ethiopia (ET)', place: 'Ethiopia' },
+  { value: 'US', label: 'United States (US)', place: 'the United States' },
 ];
 const SECTIONS: { value: PublishGateSection; label: string; countKey: keyof PublishGateSummary['counts'] }[] = [
   { value: 'EXEMPT', label: 'Exempt', countKey: 'exempt' },
@@ -26,7 +31,7 @@ const SECTIONS: { value: PublishGateSection; label: string; countKey: keyof Publ
   { value: 'NOT_GATED', label: 'Not gated', countKey: 'notGated' },
 ];
 // U-4: these must be opened (when not empty) before signing off
-const MUST_OPEN: PublishGateSection[] = ['BLOCKED', 'PUBLISHED_WITHOUT_PLAN', 'REVIEW'];
+const MUST_OPEN = SECTIONS.filter((s) => ['BLOCKED', 'PUBLISHED_WITHOUT_PLAN', 'REVIEW'].includes(s.value));
 
 const BLOCKERS: Record<string, string> = {
   CUT_OVER_NOT_CONFIGURED: 'Cut-over date not configured',
@@ -48,101 +53,91 @@ const FLAGS: Record<string, string> = {
   EVALUATION_ERROR: "Couldn't evaluate",
 };
 const SECTION_NAMES: Record<string, string> = { EXEMPT: 'Exempt', BLOCKED: 'Blocked', EVALUATION_ERROR: "Couldn't evaluate" };
+const SESSION_ENDED = 'Your admin session ended. Sign in again.';
 
 const words = (map: Record<string, string>, code?: string) => (code ? map[code] ?? code : '');
 const onOff = (on: boolean) => (on ? 'On' : 'Off');
-const when = (iso?: string) => (iso ? new Date(iso).toLocaleString() : '');
+/** The cut-over is one moment for everyone, so it is written in UTC: a reader's own zone could show another day. */
+const cutOverText = (iso?: string) => (iso ? `${new Date(iso).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })} UTC` : 'Not configured');
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const joinList = (items: string[]) => (items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
-const sectionLabel = (s: PublishGateSection) => SECTIONS.find((x) => x.value === s)?.label ?? s;
+/** "MODEL_2 ACTIVE" is shown as "Model 2, active" */
+const planText = (plan?: string) => {
+  if (!plan) return 'None';
+  const [code, status = ''] = plan.split(' ');
+  return /^MODEL_\d$/.test(code) ? [modelName(code), status.toLowerCase().replace(/_/g, ' ')].filter(Boolean).join(', ') : plan;
+};
+const Facts = ({ rows, two }: { rows: [string, ReactNode][]; two?: boolean }) => (
+  <dl className={two ? 'sa-facts sa-facts-2' : 'sa-facts'}>{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+);
 
 type ApiFailure = { response?: { status?: number; data?: { code?: string } }; code?: string; message?: string };
+const changedOnServer = (err: unknown) => (err as ApiFailure)?.response?.data?.code === 'DRY_RUN_CHANGED';
 
 function signOffError(err: unknown): string {
   const f = (err ?? {}) as ApiFailure;
   const status = f.response?.status;
-  if (status === 409 && f.response?.data?.code === 'DRY_RUN_CHANGED') return 'The report changed just now. Refresh and review again.';
+  if (changedOnServer(err) && status === 409) return 'The report changed just now. Refresh and review again.';
   if (status === 409) return errorMessage(err, 'The dry run has blockers.');
-  if (status === 401) return 'Your admin session ended. Sign in again.';
+  if (status === 401) return SESSION_ENDED;
   if (status === 403) return "Your account can't sign off.";
   if (!f.response && (f.code === 'ERR_NETWORK' || f.message === 'Network Error')) return "Couldn't reach the server; nothing was signed.";
   return errorMessage(err, "Couldn't sign off. Nothing was signed.");
 }
 
+/** One review: a report, the sections opened in it, and the section page asked for (`rows` is its answer). */
+type Review = { market: PublishGateMarket; summary?: PublishGateSummary; opened: PublishGateSection[]; want?: { section: PublishGateSection; page: number }; rows?: PublishGatePage; failed?: string };
+const start = (market: PublishGateMarket, summary?: PublishGateSummary): Review => ({ market, summary, opened: [] });
+
 export default function SuperAdminPublishingGate() {
-  const [market, setMarket] = useState<PublishGateMarket>('ET');
-  const [summary, setSummary] = useState<PublishGateSummary | null>(null);
-  const [reviewed, setReviewed] = useState<string | null>(null); // the fingerprint this review started with (U-1)
-  const [opened, setOpened] = useState<PublishGateSection[]>([]);
-  const [section, setSection] = useState<PublishGateSection | null>(null);
-  const [rows, setRows] = useState<PublishGatePage | null>(null);
+  const [review, setReview] = useState<Review>(() => start('ET'));
   const [loadError, setLoadError] = useState('');
-  const [problem, setProblem] = useState(''); // freshness, sign-off and download refusals
+  const [signProblem, setSignProblem] = useState('');
   const [result, setResult] = useState<PublishGateSignOffResult | null>(null);
-  const [download, setDownload] = useState('');
-  const [dialog, setDialog] = useState(false);
+  const [csv, setCsv] = useState<{ done?: string; problem?: string }>({});
+  const [signing, setSigning] = useState<PublishGateSummary | null>(null); // the exact report the open dialog is about
   const [checked, setChecked] = useState(false);
   const [busy, setBusy] = useState(false);
-  const trigger = useRef<HTMLButtonElement | null>(null);
-  const returnFocus = useRef(false);
+  const { market, summary, opened, want, rows, failed } = review;
+  const shown = useRef<PublishGateMarket>('ET');
 
-  const startReview = useCallback((s: PublishGateSummary) => {
-    setSummary(s);
-    setReviewed(s.fingerprint);
-    setOpened([]);
-    setSection(null);
-    setRows(null);
+  /** The same report again: the review stands. Any other report, or `restart`: it starts over. */
+  const take = useCallback((fresh: PublishGateSummary, m: PublishGateMarket, restart = false) => {
+    setReview((old) => old.market !== m ? old : !restart && old.summary?.fingerprint === fresh.fingerprint ? { ...old, summary: fresh } : start(m, fresh));
   }, []);
+  const load = useCallback((m: PublishGateMarket) => adminApi.publishGateSummary(m).then(
+    ({ data }) => { if (shown.current === m) { take(data, m); setLoadError(''); } },
+    (err: unknown) => { if (shown.current === m) setLoadError(errorMessage(err, "Couldn't load the dry run.")); }
+  ), [take]);
+  useEffect(() => { void load(market); }, [market, load]);
 
-  const load = useCallback(async (m: PublishGateMarket) => {
+  const choose = (m: PublishGateMarket) => {
+    shown.current = m;
+    setReview(start(m));
     setLoadError('');
-    try {
-      startReview((await adminApi.publishGateSummary(m)).data);
-    } catch (err) {
-      setLoadError(errorMessage(err, "Couldn't load the dry run."));
-    }
-  }, [startReview]);
-
-  useEffect(() => {
-    setSummary(null);
+    setSignProblem('');
     setResult(null);
-    setProblem('');
-    setDownload('');
-    load(market);
-  }, [market, load]);
-
-  useEffect(() => {
-    if (!dialog && returnFocus.current) {
-      returnFocus.current = false;
-      trigger.current?.focus();
-    }
-  }, [dialog]);
-
-  const refresh = async () => {
-    setProblem('');
-    try {
-      const fresh = (await adminApi.publishGateSummary(market)).data;
-      if (fresh.fingerprint === reviewed) setSummary(fresh); // same report: the review stands
-      else startReview(fresh);
-    } catch (err) {
-      setLoadError(errorMessage(err, "Couldn't load the dry run."));
-    }
+    setCsv({});
   };
+  const refresh = () => { setSignProblem(''); setLoadError(''); void load(market); };
 
-  const openSection = async (s: PublishGateSection, page = 0) => {
-    setSection(s);
+  const openSection = async (section: PublishGateSection, page = 0) => {
+    const asked = { section, page };
+    const fingerprint = summary?.fingerprint;
+    // the page before stays until the next one arrives; another section starts empty
+    setReview((old) => ({ ...old, want: asked, failed: undefined, rows: old.want?.section === section ? old.rows : undefined }));
+    const answer = (change: (old: Review) => Partial<Review>) =>
+      setReview((old) => (old.want === asked && old.summary?.fingerprint === fingerprint ? { ...old, ...change(old) } : old));
     try {
-      const res = await adminApi.publishGateSection(market, s, page, PAGE_SIZE);
-      setRows(res.data);
-      setOpened((o) => (o.includes(s) ? o : [...o, s]));
+      const { data } = await adminApi.publishGateSection(market, section, page, PAGE_SIZE);
+      answer((old) => ({ rows: data, opened: old.opened.includes(section) ? old.opened : [...old.opened, section] }));
     } catch (err) {
-      setRows(null);
-      setProblem(errorMessage(err, "Couldn't load this section."));
+      answer(() => ({ rows: undefined, failed: errorMessage(err, "Couldn't load this section.") }));
     }
   };
 
   const downloadCsv = async () => {
-    setProblem('');
+    setCsv({});
     try {
       const res = await adminApi.publishGateCsv(market);
       const disposition = String((res.headers as Record<string, unknown> | undefined)?.['content-disposition'] ?? '');
@@ -155,289 +150,207 @@ export default function SuperAdminPublishingGate() {
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 0);
-      setDownload(`CSV downloaded at ${new Date().toLocaleString()}.`);
+      if (shown.current === market) setCsv({ done: `CSV downloaded at ${new Date().toLocaleTimeString('en-US')}.` });
     } catch (err) {
-      setProblem(errorMessage(err, "Couldn't download the CSV."));
+      if (shown.current === market) setCsv({ problem: errorMessage(err, "Couldn't download the CSV.") });
     }
   };
 
   // U-1: the report must be the one under review, right before the dialog opens
   const startSignOff = async () => {
-    setProblem('');
+    setSignProblem('');
     setResult(null);
     try {
       const fresh = (await adminApi.publishGateSummary(market)).data;
-      if (fresh.fingerprint !== reviewed || fresh.blockers.length > 0) {
-        startReview(fresh);
-        setProblem('The report changed since you started reviewing. Refresh and review again.');
+      if (shown.current !== market) return;
+      if (fresh.fingerprint !== summary?.fingerprint || fresh.blockers.length > 0) {
+        take(fresh, market, true);
+        setSignProblem('The report changed since you started reviewing. Refresh and review again.');
         return;
       }
-      setSummary(fresh);
+      take(fresh, market);
       setChecked(false);
-      setDialog(true);
+      setSigning(fresh);
     } catch (err) {
-      setProblem(errorMessage(err, "Couldn't check the report. Nothing was signed."));
+      if (shown.current === market) setSignProblem(errorMessage(err, "Couldn't check the report. Nothing was signed."));
     }
-  };
-
-  const closeDialog = () => {
-    if (busy) return;
-    returnFocus.current = true;
-    setDialog(false);
   };
 
   const submit = async () => {
-    if (!checked || busy || !reviewed) return;
+    if (!checked || busy || !signing) return;
     setBusy(true);
     try {
-      const res = await adminApi.signOffPublishGate(market, reviewed);
-      setResult(res.data);
-      const fresh = (await adminApi.publishGateSummary(market).catch(() => null))?.data;
-      if (fresh) {
-        if (fresh.fingerprint === reviewed) setSummary(fresh);
-        else startReview(fresh);
-      }
+      setResult((await adminApi.signOffPublishGate(market, signing.fingerprint)).data);
+      adminApi.publishGateSummary(market).then(({ data }) => take(data, market), () => undefined);
     } catch (err) {
-      setProblem(signOffError(err));
-      const changed = (err as ApiFailure)?.response?.data?.code === 'DRY_RUN_CHANGED';
-      if (changed) adminApi.publishGateSummary(market).then((r) => startReview(r.data)).catch(() => undefined);
+      setSignProblem(signOffError(err));
+      if (changedOnServer(err)) adminApi.publishGateSummary(market).then(({ data }) => take(data, market, true), () => undefined);
     } finally {
       setBusy(false);
-      returnFocus.current = true;
-      setDialog(false);
+      setSigning(null);
     }
   };
 
-  const counts = summary?.counts;
-  const missing = summary ? MUST_OPEN.filter((s) => counts && counts[SECTIONS.find((x) => x.value === s)!.countKey] > 0 && !opened.includes(s)) : [];
-  const blocked = (summary?.blockers.length ?? 0) > 0;
-  const canSignOff = !!summary && !blocked && missing.length === 0 && !busy;
-  const warnings: string[] = [];
-  if (summary && counts) {
-    if (counts.errors > 0) warnings.push(`${plural(counts.errors, 'restaurant', 'restaurants')} couldn't be evaluated.`);
-    if (counts.review > 0) warnings.push(`${plural(counts.review, 'restaurant needs', 'restaurants need')} review.`);
-    if (!summary.periodEndEnabled) warnings.push('Period-end processing is off: some restaurants may be allowed only because of it (see Needs review).');
-    if (summary.latestSignOff && !summary.latestSignOff.valid) {
-      warnings.push(`The latest sign-off is no longer valid (older than ${VALIDITY_DAYS} days or for another cut-over).`);
-    }
-  }
-  const validUntil = (iso: string) => new Date(new Date(iso).getTime() + VALIDITY_DAYS * 86_400_000).toLocaleString();
-
+  const place = MARKETS.find((m) => m.value === market)!.place;
   return (
-    <section aria-labelledby="gate-heading" className="space-y-5">
-      <div>
-        <h2 id="gate-heading" className="text-xl font-bold text-gray-900">Publishing gate dry run</h2>
-        <p className="mt-1 text-sm text-gray-700">
-          Read-only report of what the publishing gate would do. Signing off records your review; it does not turn the gate on.
-        </p>
-      </div>
-
-      <fieldset className="flex flex-wrap items-center gap-4 text-sm">
-        <legend className="mb-1 font-semibold text-gray-900">Market</legend>
-        {MARKETS.map((m) => (
-          <label key={m.value} className="flex items-center gap-2">
-            <input type="radio" name="market" value={m.value} checked={market === m.value} onChange={() => setMarket(m.value)} />
-            {m.label}
-          </label>
-        ))}
+    <div className="sa-stack">
+      <PageHead title="Publishing gate dry run" lead="Read-only report of what the publishing gate would do. Signing off records your review; it does not turn the gate on.">
+        {summary && <span role="status" className="sa-xs">Generated {dateTime(summary.generatedAt)}</span>}
+        <button type="button" className="sa-btn" onClick={refresh}><RefreshCw aria-hidden="true" />Refresh report</button>
+      </PageHead>
+      <fieldset className="sa-market">
+        <legend>Market</legend>
+        <div className="sa-picks">
+          {MARKETS.map((m) => <label key={m.value} className="sa-choice sa-pick"><input type="radio" name="market" value={m.value} checked={market === m.value} onChange={() => choose(m.value)} />{m.label}</label>)}
+        </div>
       </fieldset>
 
-      {loadError && <p role="alert" className="text-sm text-red-700">{loadError}</p>}
-      {!summary && !loadError && <p role="status" className="text-sm text-gray-500">Loading…</p>}
-
-      {summary && counts && (
+      {summary && loadError && <Problem>{loadError}</Problem>}
+      {!summary && <section className="sa-card" aria-label="Report">{loadError ? <Failed text={loadError} onRetry={refresh} /> : <Waiting />}</section>}
+      {summary && (
         <>
-          <div role="region" aria-label="Report facts" className="rounded-xl bg-white p-4 text-sm shadow-sm">
-            <ul className="grid gap-1 sm:grid-cols-2">
-              <li>Generated: {when(summary.generatedAt)}</li>
-              <li>Cut-over: {summary.cutOver ?? 'Not configured'}</li>
-              <li>Configuration: {summary.config
-                ? `${summary.config.setting === 'SETTING_1' ? 'Setting 1' : 'Setting 2'} (${summary.config.models.map((m) => `Model ${m.slice(-1)}`).join(', ')}), version ${summary.config.version}`
-                : 'Not configured'}</li>
-              <li>Owner plans: {summary.ownerPlansVisible ? 'Visible' : 'Hidden'}</li>
-              <li>Trials: {onOff(summary.trialsEnabled)}</li>
-              <li>Self-service: {onOff(summary.selfServiceEnabled)}</li>
-              <li>Period-end processing: {onOff(summary.periodEndEnabled)}</li>
-              <li>Billing: {onOff(summary.billingEnabled)}</li>
-              <li>Publishing gate: {onOff(summary.gateEnabled)}</li>
-              <li>Latest sign-off: {summary.latestSignOff?.signedAt
-                ? `${when(summary.latestSignOff.signedAt)}${summary.latestSignOff.by ? ` by ${summary.latestSignOff.by}` : ''} (${summary.latestSignOff.valid ? 'valid' : 'no longer valid'})`
-                : 'None'}</li>
-            </ul>
-            <button type="button" onClick={refresh} className="mt-3 rounded-lg border border-gray-300 px-3 py-1.5 font-medium text-gray-800 hover:bg-gray-100">
-              Refresh report
-            </button>
+          <div className="sa-lead2">
+            <Outcome summary={summary} place={place} />
+            <Steps summary={summary} opened={opened} onSignOff={() => void startSignOff()}>
+              {signProblem && <p role="alert" className="sa-err">{signProblem}</p>}
+              {signProblem === SESSION_ENDED && <p><Link to="/super-admin/login" className="sa-link">Go to admin sign-in</Link></p>}
+            </Steps>
           </div>
+          {result && <Done label="Sign-off result">Signed off on {dateTime(result.signedAt)}. Valid until {dateTime(new Date(new Date(result.signedAt).getTime() + VALIDITY_DAYS * 86_400_000).toISOString())} for cut-over {cutOverText(result.cutOver)}.</Done>}
+          <Warnings summary={summary} />
 
-          {blocked && (
-            <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
-              <p className="font-semibold">This report can't be signed off:</p>
-              <ul className="mt-1 list-disc pl-5">{summary.blockers.map((b) => <li key={b}>{words(BLOCKERS, b)}</li>)}</ul>
+          <section className="sa-card" aria-label="Restaurants">
+            <div className="sa-card-head">
+              <h2>Restaurants</h2>
+              <button type="button" className="sa-btn" onClick={() => void downloadCsv()}><Download aria-hidden="true" />Download CSV ({market})</button>
             </div>
-          )}
+            {csv.done && <p role="status" className="sa-xs">{csv.done}</p>}
+            {csv.problem && <Problem>{csv.problem}</Problem>}
+            <div className="sa-gap"><Tabs label="Sections" on={want?.section ?? ''} onChoose={(s) => void openSection(s as PublishGateSection)}
+                                          tabs={SECTIONS.map((s) => ({ id: s.value, name: s.label, count: summary.counts[s.countKey] }))} /></div>
+            {!want ? <p className="sa-quiet">Choose a section to see what is in it.</p>
+              : failed ? <Failed text={failed} onRetry={() => void openSection(want.section, want.page)} />
+              : !rows ? <Waiting /> : <SectionTable rows={rows} onPage={(p) => void openSection(want.section, p)} />}
+          </section>
 
-          <div role="region" aria-label="Counts" className="rounded-xl bg-white p-4 shadow-sm">
-            <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-              {([
-                ['Exempt (existing)', counts.exempt], ['Allowed (new, with a plan)', counts.allowed], ['Blocked (new, no plan)', counts.blocked],
-                ['Evaluation errors', counts.errors], ['Total restaurants', counts.total], ['Published menus without a plan', counts.publishedWithoutPlan],
-                ['Needs review', counts.review], ['Not gated (other countries)', counts.notGated],
-              ] as [string, number][]).map(([label, value]) => (
-                <div key={label} className="rounded-lg bg-gray-50 p-3">
-                  <dt className="text-gray-700">{label}</dt>
-                  <dd className="text-xl font-bold text-gray-900">{value}</dd>
-                </div>
-              ))}
-            </dl>
-          </div>
-
-          {warnings.length > 0 && (
-            <div role="region" aria-label="Warnings" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-              <ul className="list-disc pl-5">{warnings.map((w) => <li key={w}>{w}</li>)}</ul>
-            </div>
-          )}
-
-          <div role="group" aria-label="Sections" className="flex flex-wrap gap-2">
-            {SECTIONS.map((s) => (
-              <button key={s.value} type="button" aria-pressed={section === s.value} onClick={() => openSection(s.value)}
-                      className={`rounded-lg border px-3 py-1.5 text-sm ${section === s.value ? 'border-gray-900 bg-gray-900 text-white' : 'border-gray-300 text-gray-800 hover:bg-gray-100'}`}>
-                {s.label} ({counts[s.countKey]})
-              </button>
-            ))}
-          </div>
-
-          {section && rows && rows.section === section && (
-            <SectionTable rows={rows} onPage={(p) => openSection(section, p)} />
-          )}
-
-          <div className="flex flex-wrap items-center gap-3">
-            <button type="button" onClick={downloadCsv} className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-800 hover:bg-gray-100">
-              Download CSV ({market})
-            </button>
-            {download && <span role="status" className="text-sm text-gray-700">{download}</span>}
-          </div>
-
-          {problem && <p role="alert" className="text-sm text-red-700">{problem}</p>}
-
-          <div className="rounded-xl bg-white p-4 shadow-sm">
-            <button ref={trigger} type="button" onClick={startSignOff} disabled={!canSignOff}
-                    className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:bg-gray-400">
-              Sign off {market}…
-            </button>
-            {blocked && <p className="mt-2 text-sm text-gray-700">Resolve the blockers above before signing off.</p>}
-            {!blocked && missing.length > 0 && (
-              <p className="mt-2 text-sm text-gray-700">Open {joinList(missing.map(sectionLabel))} before signing off.</p>
-            )}
-            {result && (
-              <p role="status" aria-label="Sign-off result" className="mt-3 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">
-                Signed off on {when(result.signedAt)}. Valid until {validUntil(result.signedAt)} for cut-over {result.cutOver}.
-              </p>
-            )}
-            {problem === 'Your admin session ended. Sign in again.' && (
-              <p className="mt-2 text-sm"><Link to="/super-admin/login" className="font-semibold underline">Go to admin sign-in</Link></p>
-            )}
-          </div>
+          <Card title="Report facts"><Facts two rows={[
+            ['Generated', dateTime(summary.generatedAt)], ['Cut-over', cutOverText(summary.cutOver)],
+            ['Configuration', summary.config ? `Setting ${summary.config.setting.slice(-1)} (${summary.config.models.map(modelName).join(', ')}), version ${summary.config.version}` : 'Not configured'],
+            ['Owner plans', summary.ownerPlansVisible ? 'Visible' : 'Hidden'], ['Trials', onOff(summary.trialsEnabled)], ['Self-service', onOff(summary.selfServiceEnabled)],
+            ['Period-end processing', onOff(summary.periodEndEnabled)], ['Billing', onOff(summary.billingEnabled)], ['Publishing gate', onOff(summary.gateEnabled)],
+            ['Latest sign-off', summary.latestSignOff?.signedAt
+              ? `${dateTime(summary.latestSignOff.signedAt)}${summary.latestSignOff.by ? ` by ${summary.latestSignOff.by}` : ''} (${summary.latestSignOff.valid ? 'valid' : 'no longer valid'})` : 'None'],
+          ]} /></Card>
         </>
       )}
 
-      <Modal open={dialog} onClose={closeDialog} className="max-w-lg">
-        {summary && (
-          <div role="dialog" aria-modal="true" aria-label={`Sign off the ${market} dry run`}>
-            <h3 className="text-lg font-semibold text-gray-900">Sign off the {market} dry run</h3>
-            <p className="mt-2 text-sm text-gray-700">
-              This records that you reviewed this exact report. It does not turn on publishing restrictions; that is a separate configuration change.
-            </p>
-            <ul className="mt-3 space-y-1 text-sm text-gray-800">
-              <li>Market: {market}</li>
-              <li>Cut-over: {summary.cutOver}</li>
-              <li>Configuration version: {summary.config?.version}</li>
-              <li>Generated: {when(summary.generatedAt)}</li>
-              <li>Exempt {counts?.exempt} · Allowed {counts?.allowed} · Blocked {counts?.blocked} · Errors {counts?.errors} · Published without a plan {counts?.publishedWithoutPlan} · Needs review {counts?.review}</li>
-              <li>Report fingerprint: <code>{reviewed?.slice(0, 12)}</code>
-                <details className="inline-block align-top"><summary className="ml-2 cursor-pointer text-xs underline">Full fingerprint</summary><code className="break-all text-xs">{reviewed}</code></details>
-              </li>
-            </ul>
-            <label className="mt-4 flex items-center gap-2 text-sm font-medium text-gray-900">
-              <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />
-              I have reviewed this report for {market}
-            </label>
-            <div className="mt-6 flex justify-end gap-2">
-              <button type="button" onClick={closeDialog} disabled={busy} autoFocus
-                      className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-800 hover:bg-gray-100">
-                Cancel
-              </button>
-              <button type="button" onClick={submit} disabled={!checked || busy}
-                      className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:bg-gray-400">
-                {busy ? 'Signing off…' : `Sign off ${market}`}
-              </button>
-            </div>
-          </div>
-        )}
-      </Modal>
-    </section>
+      {signing && (
+        <AdminDialog title={`Sign off the ${market} dry run`} action={`Sign off ${market}`} busyText="Signing off…" busy={busy} disabled={!checked} wide onConfirm={() => void submit()} onClose={() => setSigning(null)}>
+          <p>This records that you reviewed this exact report. It does not turn on publishing restrictions; that is a separate configuration change.</p>
+          <Facts rows={[
+            ['Market', market], ['Cut-over', cutOverText(signing.cutOver)], ['Configuration version', signing.config?.version], ['Generated', dateTime(signing.generatedAt)],
+            ['Counts', `Exempt ${signing.counts.exempt} · Allowed ${signing.counts.allowed} · Blocked ${signing.counts.blocked} · Errors ${signing.counts.errors} · Published menus without a plan ${signing.counts.publishedWithoutPlan} · Needs review ${signing.counts.review}`],
+            ['Report fingerprint', <><code>{signing.fingerprint.slice(0, 12)}</code><details className="sa-more"><summary>Full fingerprint</summary><code>{signing.fingerprint}</code></details></>],
+          ]} />
+          <label className="sa-pick"><input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} /><span className="sa-strong">I have reviewed this report for {market}</span></label>
+        </AdminDialog>
+      )}
+    </div>
   );
 }
 
+/** Every restaurant of the market is in exactly one of the four groups. */
+function Outcome({ summary: { counts }, place }: { summary: PublishGateSummary; place: string }) {
+  const groups = [['Exempt', counts.exempt, 'exempt'], ['Allowed', counts.allowed, 'allowed'], ['Blocked', counts.blocked, 'blocked'], ["Couldn't evaluate", counts.errors, 'errors']] as const;
+  return (
+    <Card title="What the gate would do">
+      <p className="sa-xs">{counts.total === 0 ? `No restaurants in ${place}` : counts.total === 1 ? `The only restaurant in ${place}` : `All ${counts.total.toLocaleString('en-US')} restaurants in ${place}`}</p>
+      <div className="sa-share" aria-hidden="true">{groups.map(([name, n, tone]) => n > 0 && <i key={name} className={`sa-g-${tone}`} style={{ flexGrow: n }} />)}</div>
+      <ul aria-label="Outcome" className="sa-tiles">
+        {groups.map(([name, n, tone]) => <li key={name}><span><i className={`sa-swatch sa-g-${tone}`} aria-hidden="true" />{name}</span> <b>{n.toLocaleString('en-US')}</b></li>)}
+      </ul>
+      <dl className="sa-switches sa-gap">
+        <div><dt>Published menus without a plan</dt><dd>{counts.publishedWithoutPlan}</dd></div>
+        <div><dt>Restaurants that need review</dt><dd>{counts.review}</dd></div>
+        <div><dt>Not gated (other countries)</dt><dd>{counts.notGated}</dd></div>
+      </dl>
+      <p className="sa-xs sa-gap">The first figure counts menus, not restaurants. Restaurants that need review are also in the groups above; those in other countries are not.</p>
+    </Card>
+  );
+}
+
+function Steps({ summary, opened, onSignOff, children }: { summary: PublishGateSummary; opened: PublishGateSection[]; onSignOff: () => void; children: ReactNode }) {
+  const blocked = summary.blockers.length > 0;
+  const missing = MUST_OPEN.filter((s) => summary.counts[s.countKey] > 0 && !opened.includes(s.value));
+  return (
+    <Card title="Before you can sign off">
+      <ol className="sa-steps">
+        <li>
+          <span className={blocked ? 'sa-no sa-bad' : 'sa-no sa-good'} aria-hidden="true">1</span>
+          <div>
+            <b>{blocked ? 'Clear the blockers' : 'No blockers'}</b>
+            {blocked ? <div role="alert"><ul aria-label="Blockers">{summary.blockers.map((b) => <li key={b} className="sa-err"><TriangleAlert aria-hidden="true" />{words(BLOCKERS, b)}</li>)}</ul></div> : <p>Cut-over: {cutOverText(summary.cutOver)}</p>}
+          </div>
+        </li>
+        <li>
+          <span className={missing.length ? 'sa-no' : 'sa-no sa-good'} aria-hidden="true">2</span>
+          <div>
+            <b>Open each section</b>
+            <ul aria-label="Sections to open" className="sa-opened">
+              {MUST_OPEN.map((s) => (
+                <li key={s.value}><span>{s.label} ({summary.counts[s.countKey]})</span> {summary.counts[s.countKey] === 0 ? <Pill tone="none">Nothing to open</Pill>
+                  : opened.includes(s.value) ? <Pill tone="good">Opened</Pill> : <Pill tone="none">Not opened</Pill>}</li>
+              ))}
+            </ul>
+          </div>
+        </li>
+        <li>
+          <span className="sa-no" aria-hidden="true">3</span>
+          <div>
+            <b>Sign off</b>
+            <p>Records your review for {VALIDITY_DAYS} days.</p>
+            <button type="button" className="sa-btn sa-primary" disabled={blocked || missing.length > 0}
+                    onClick={(e) => { e.currentTarget.focus(); onSignOff(); }} /* Safari doesn't focus a clicked button, and the dialog gives the focus back */>Sign off {summary.market}…</button>
+            {blocked ? <p>Resolve the blockers above before signing off.</p> : missing.length > 0 && <p>Open {joinList(missing.map((s) => s.label))} before signing off.</p>}
+            {children}
+          </div>
+        </li>
+      </ol>
+    </Card>
+  );
+}
+
+function Warnings({ summary: { counts, periodEndEnabled, latestSignOff } }: { summary: PublishGateSummary }) {
+  const warnings: string[] = [];
+  if (counts.errors > 0) warnings.push(`${plural(counts.errors, 'restaurant', 'restaurants')} couldn't be evaluated.`);
+  if (counts.review > 0) warnings.push(`${plural(counts.review, 'restaurant needs', 'restaurants need')} review.`);
+  if (!periodEndEnabled) warnings.push('Period-end processing is off: some restaurants may be allowed only because of it (see Needs review).');
+  if (latestSignOff && !latestSignOff.valid) warnings.push(`The latest sign-off is no longer valid (older than ${VALIDITY_DAYS} days or for another cut-over).`);
+  if (warnings.length === 0) return null;
+  return <section aria-label="Warnings" className="sa-note sa-caution"><TriangleAlert aria-hidden="true" /><ul>{warnings.map((w) => <li key={w}>{w}</li>)}</ul></section>;
+}
+
 function SectionTable({ rows, onPage }: { rows: PublishGatePage; onPage: (page: number) => void }) {
-  const label = sectionLabel(rows.section);
-  const pages = Math.max(1, Math.ceil(rows.total / rows.size));
+  const label = SECTIONS.find((s) => s.value === rows.section)?.label ?? rows.section;
   const menus = rows.section === 'PUBLISHED_WITHOUT_PLAN';
+  const review = rows.section === 'REVIEW';
+  if (rows.total === 0) return <p className="sa-quiet">{menus ? 'No published menus in this section.' : 'No restaurants in this section.'}</p>;
   const reason = (r: PublishGateRow) => [
     words(REASONS, r.reason),
     r.pendingRequest ? 'Pending plan request' : '',
     r.openCheckout ? 'Open checkout' : '',
     r.paymentUnderReview ? 'Payment under review' : '',
   ].filter(Boolean).join(' · ');
-
-  if (rows.total === 0) {
-    return <p className="text-sm text-gray-700">{menus ? 'No published menus in this section.' : 'No restaurants in this section.'}</p>;
-  }
   return (
-    <div>
-      <div role="region" aria-label={`${label} (scrolls sideways)`} tabIndex={0} className="overflow-x-auto rounded-xl bg-white shadow-sm">
-        <table aria-label={label} className="min-w-full text-left text-sm">
-          <thead className="bg-gray-50 text-gray-700">
-            {menus ? (
-              <tr><th className="px-3 py-2">Menu</th><th className="px-3 py-2">Restaurant</th><th className="px-3 py-2">Restaurant status</th></tr>
-            ) : (
-              <tr>
-                <th className="px-3 py-2">Restaurant</th><th className="px-3 py-2">Country</th><th className="px-3 py-2">Created</th>
-                <th className="px-3 py-2">Owner</th><th className="px-3 py-2">Published menus</th><th className="px-3 py-2">Plan</th>
-                <th className="px-3 py-2">{rows.section === 'REVIEW' ? 'Flags' : 'Reason'}</th>
-              </tr>
-            )}
-          </thead>
-          <tbody>
-            {rows.items.map((r, i) => menus ? (
-              <tr key={r.menuId ?? i} className="border-t border-gray-100">
-                <td className="px-3 py-2">{r.menuName}</td><td className="px-3 py-2">{r.name}</td>
-                <td className="px-3 py-2">{words(SECTION_NAMES, r.restaurantSection)}</td>
-              </tr>
-            ) : (
-              <tr key={r.businessId ?? i} className="border-t border-gray-100">
-                <td className="px-3 py-2">{r.name}</td><td className="px-3 py-2">{r.country}</td>
-                <td className="px-3 py-2">{r.createdAt ? new Date(r.createdAt).toLocaleDateString() : ''}</td>
-                <td className="px-3 py-2">{r.ownerStatus ?? ''}{r.emailVerified === false ? ' (email not verified)' : ''}</td>
-                <td className="px-3 py-2">{r.publishedMenus ?? ''}</td><td className="px-3 py-2">{r.plan ?? 'None'}</td>
-                <td className="px-3 py-2">
-                  {rows.section === 'REVIEW'
-                    ? (r.flags ?? []).map((f) => <span key={f} className="mr-1 inline-block rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-900">{words(FLAGS, f)}</span>)
-                    : reason(r)}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <div className="mt-2 flex items-center gap-3 text-sm">
-        <button type="button" onClick={() => onPage(rows.page - 1)} disabled={rows.page === 0} className="rounded border border-gray-300 px-2 py-1 disabled:opacity-50">
-          Previous page
-        </button>
-        <span>Page {rows.page + 1} of {pages}</span>
-        <button type="button" onClick={() => onPage(rows.page + 1)} disabled={rows.page + 1 >= pages} className="rounded border border-gray-300 px-2 py-1 disabled:opacity-50">
-          Next page
-        </button>
-      </div>
-    </div>
+    <>
+      {menus ? (
+        <AdminTable label={label} cols={['Menu', 'Restaurant', 'Restaurant status']} rows={rows.items.map((r, i) => ({ id: r.menuId ?? String(i), cells: [r.menuName, r.name, words(SECTION_NAMES, r.restaurantSection)] }))} />
+      ) : (
+        <AdminTable label={label} look="wide" cols={['Restaurant', 'Country', 'Created', 'Owner', 'Published menus', 'Plan', review ? 'Flags' : 'Reason']} rows={rows.items.map((r, i) => ({ id: r.businessId ?? String(i), cells: [
+          r.name, r.country, day(r.createdAt) || '–', `${r.ownerStatus ? statusWord(r.ownerStatus) : '–'}${r.emailVerified === false ? ' (email not verified)' : ''}`, r.publishedMenus ?? '–', planText(r.plan),
+          review ? <ul className="sa-flags">{(r.flags ?? []).map((f) => <li key={f}><Pill tone="warn">{words(FLAGS, f)}</Pill></li>)}</ul> : reason(r) || '–'] }))} />
+      )}
+      <Pager page={rows.page} size={rows.size} total={rows.total} onGo={onPage} names={['Previous page', 'Next page']} />
+    </>
   );
 }

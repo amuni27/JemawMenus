@@ -1,5 +1,6 @@
 import type { AdImpressions, AdminAuditItem, AdminBusiness, BillingExceptionSummary, PublishGateMarket, PublishGateSummary, TrialIntentOverview } from '../../api/adminApi';
 import { modelName } from './adminFormat';
+import { actionWords } from './auditText';
 
 // AGF-S2-51: turns what the existing admin APIs return into the Overview's figures. No estimates: what isn't known is left out.
 
@@ -74,8 +75,8 @@ export function attention(s: { exceptions?: BillingExceptionSummary; requests?: 
   const open = s.gate?.map((g) => ({ market: MARKET[g.market], n: g.counts.publishedWithoutPlan })) ?? [];
   const sum = open.reduce((a, g) => a + g.n, 0);
   if (sum > 0) {
-    items.push({ label: 'Review', tone: 'none', title: plural(sum, 'restaurant has published menus without a plan', 'restaurants have published menus without a plan'),
-      text: `${open.map((g) => `${g.n} in ${g.market}`).join(', ')}. The menus stay published`, to: 'publishing-gate', link: 'Open the report' });
+    items.push({ label: 'Review', tone: 'none', title: plural(sum, 'published menu belongs to a restaurant without a plan', 'published menus belong to restaurants without a plan'),
+      text: `${open.map((g) => `${g.n} in ${g.market}`).join(', ')}. ${sum === 1 ? 'It stays' : 'They stay'} published`, to: 'publishing-gate', link: 'Open the report' });
   }
   if (s.endDates) { // AGF-S2-52
     items.push({ label: 'Review', tone: 'none', title: plural(s.endDates, 'manual subscription has a past or missing end date', 'manual subscriptions have a past or missing end date'),
@@ -91,15 +92,6 @@ export function signOffText(gate: PublishGateSummary[]): string {
 }
 export const configText = (config: PublishGateSummary['config']) => !config ? 'Not configured'
   : `Setting ${config.setting.slice(-1)}: ${config.models.length === 1 ? 'Model' : 'Models'} ${config.models.map((m) => m.slice(-1)).join(', ')}`;
-
-// Codes whose words, simply written out, would not say enough; every other code is written out as it is.
-const WORDS: Record<string, string> = {
-  ADMIN_LOGIN_FAILED: 'Failed admin sign-in', ADMIN_BOOTSTRAP_CREATED: 'First admin created', MONETIZATION_CONFIG_CHANGED: 'Monetization changed', MONETIZATION_CONFIG_CHANGE_REJECTED: 'Monetization change refused',
-  OWNER_PLAN_REQUESTED: 'Plan requested by an owner', OWNER_PLAN_REQUEST_WITHDRAWN: 'Plan request withdrawn by the owner', OWNER_SUBSCRIPTION_ACTIVATED: 'Plan started by an owner',
-  SUBSCRIPTION_CREATED: 'Subscription recorded', PUBLISH_DRY_RUN_SIGNED_OFF: 'Publishing gate report signed off', PLAN_PRICE_VERSION_CREATED: 'Price version added', PLAN_PRICE_ACTIVATED: 'Price activated',
-  RESTAURANT_AD_ADMIN_REJECTED: 'Restaurant ad change refused', TRIAL_INTENT_RESOLVED: 'Waiting trial settled',
-};
-const actionWords = (code: string) => WORDS[code] ?? (code.startsWith('AD_') ? `Agafari ad ${code.slice(3)}` : code[0] + code.slice(1)).replace(/_/g, ' ').replace(/(?<=^.)(.*)$/, (rest) => rest.toLowerCase());
 
 export type Names = { ads?: { id: string; title: string }[]; restaurantAds?: { id: string; title: string; businessName?: string }[] };
 /** The latest five entries, without successful sign-ins. Entries hold ids, so only ads (whose lists are loaded) get a name. */

@@ -38,8 +38,9 @@ export const Failed = ({ text, onRetry }: { text: string; onRetry: () => void })
 
 type Row = { id: string; cells: ReactNode[]; on?: boolean };
 /** The last column may have no name: it holds the row's buttons. A row becomes a card when its space is narrow ("plain" never does).
+    `title` is the column that names the row.
     The roles are written out because a table shown as cards loses its table meaning for screen readers. */
-export function AdminTable({ label, cols, rows, look = '' }: { label: string; cols: string[]; rows: Row[]; look?: 'wide' | 'plain' | '' }) {
+export function AdminTable({ label, cols, rows, look = '', title = 0 }: { label: string; cols: string[]; rows: Row[]; look?: 'wide' | 'plain' | ''; title?: number }) {
   return (
     <div className={look === 'plain' ? 'sa-tw sa-plain' : 'sa-tw'}>
       <table role="table" aria-label={label} className={look === 'wide' ? 'sa-rows sa-six' : 'sa-rows'}>
@@ -47,7 +48,7 @@ export function AdminTable({ label, cols, rows, look = '' }: { label: string; co
         <tbody role="rowgroup">
           {rows.map((r) => (
             <tr key={r.id} data-id={r.id} role="row" className={r.on ? 'sa-on' : undefined}>
-              {cols.map((c, k) => <td key={c} role="cell" data-l={c} className={k === 0 ? 'sa-key' : c ? undefined : 'sa-do'}>{k === 0 ? r.cells[k] : <div>{r.cells[k]}</div>}</td>)}
+              {cols.map((c, k) => <td key={c} role="cell" data-l={c} className={k === title ? 'sa-key' : c ? undefined : 'sa-do'}>{k === title ? r.cells[k] : <div>{r.cells[k]}</div>}</td>)}
             </tr>
           ))}
         </tbody>
@@ -64,14 +65,14 @@ export function Tabs({ label, tabs, on, onChoose }: { label: string; tabs: { id:
   );
 }
 
-/** Shown only when there is more than one page */
-export function Pager({ page, size, total, onGo }: { page: number; size: number; total: number; onGo: (page: number) => void }) {
-  if (total <= size) return null;
+/** Shown only when there is more than one page, unless its buttons have their own names (then it says "Page 1 of 1") */
+export function Pager({ page, size, total, onGo, names }: { page: number; size: number; total: number; onGo: (page: number) => void; names?: [string, string] }) {
+  if (total <= size && !names) return null;
   return (
     <div className="sa-pager">
-      <button type="button" className="sa-btn" disabled={page === 0} onClick={() => onGo(page - 1)}>Previous</button>
-      <span role="status">{`${page * size + 1}–${Math.min(total, (page + 1) * size)} of ${total.toLocaleString('en-US')}`}</span>
-      <button type="button" className="sa-btn" disabled={(page + 1) * size >= total} onClick={() => onGo(page + 1)}>Next</button>
+      <button type="button" className="sa-btn" disabled={page === 0} onClick={() => onGo(page - 1)}>{names?.[0] ?? 'Previous'}</button>
+      <span role="status">{names ? `Page ${page + 1} of ${Math.max(1, Math.ceil(total / size))}` : `${page * size + 1}–${Math.min(total, (page + 1) * size)} of ${total.toLocaleString('en-US')}`}</span>
+      <button type="button" className="sa-btn" disabled={(page + 1) * size >= total} onClick={() => onGo(page + 1)}>{names?.[1] ?? 'Next'}</button>
     </div>
   );
 }
@@ -79,7 +80,7 @@ export function Pager({ page, size, total, onGo }: { page: number; size: number;
 /* AGF-S2-53: messages, form fields and an ad's schedule */
 
 export const Problem = ({ children }: { children: ReactNode }) => <p role="alert" className="sa-note"><TriangleAlert aria-hidden="true" />{children}</p>;
-export const Done = ({ children }: { children: ReactNode }) => <p role="status" className="sa-note sa-done"><CircleCheck aria-hidden="true" />{children}</p>;
+export const Done = ({ label, children }: { label?: string; children: ReactNode }) => <p role="status" aria-label={label} className="sa-note sa-done"><CircleCheck aria-hidden="true" />{children}</p>;
 
 type Control = { id: string; 'aria-invalid'?: true; 'aria-describedby'?: string };
 /** A label above its control, with an optional hint and error that screen readers hear with the control */

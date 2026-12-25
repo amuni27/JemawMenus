@@ -74,7 +74,7 @@ describe("needs attention", () => {
             ["Overdue", "1 exception is overdue", "4 unresolved: 2 open, 1 escalated, 1 handled automatically", "exceptions"],
             ["Waiting", "3 plan requests are waiting", "The oldest is 6 days old", "plan-requests"],
             ["Retrying", "1 trial couldn't be started", "Agafari keeps retrying every day", "monetization"],
-            ["Review", "5 restaurants have published menus without a plan", "4 in Ethiopia, 1 in the United States. The menus stay published", "publishing-gate"],
+            ["Review", "5 published menus belong to restaurants without a plan", "4 in Ethiopia, 1 in the United States. They stay published", "publishing-gate"],
             ["Review", "9 manual subscriptions have a past or missing end date", "Check them before period-end processing is switched on", "subscriptions?list=end-dates"],
         ]);
     });
@@ -83,7 +83,7 @@ describe("needs attention", () => {
         expect(items.map((i) => [i.label, i.title, i.text])).toEqual([
             ["Unresolved", "1 exception is unresolved", "1 open, 0 escalated, 0 handled automatically"],
             ["Waiting", "1 plan request is waiting", "Requested today"],
-            ["Review", "1 restaurant has published menus without a plan", "1 in Ethiopia, 0 in the United States. The menus stay published"],
+            ["Review", "1 published menu belongs to a restaurant without a plan", "1 in Ethiopia, 0 in the United States. It stays published"],
         ]);
     });
 });

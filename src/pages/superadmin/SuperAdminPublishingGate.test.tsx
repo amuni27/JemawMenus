@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 
 // AGF FE-4 (register §56–§58): the Super Admin reviews the read-only publishing-gate dry run per market (BE-6) and signs off
@@ -65,14 +65,15 @@ describe("publishing-gate dry run page", () => {
     it("shows the report's facts and counts, with the gate read-only", async () => {
         render(<Page />);
         const facts = await screen.findByRole("region", { name: "Report facts" });
-        expect(facts.textContent).toContain("Publishing gate: Off");
-        expect(facts.textContent).toContain("Setting 2");
-        expect(facts.textContent).toContain("2026-12-01");
-        expect(facts.textContent).toContain("Period-end processing: Off");
-        const counts = screen.getByRole("region", { name: "Counts" });
-        expect(within(counts).getByText("Exempt (existing)").parentElement?.textContent).toContain("3");
-        expect(within(counts).getByText("Blocked (new, no plan)").parentElement?.textContent).toContain("3");
-        expect(within(counts).getByText("Allowed (new, with a plan)").parentElement?.textContent).toContain("2");
+        expect([...facts.querySelectorAll("dl > div")].map((d) => [...d.children].map((c) => c.textContent))).toEqual([
+            ["Generated", new Date("2026-11-20T10:00:00Z").toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })], ["Cut-over", "Dec 1, 2026, 12:00 AM UTC"],
+            ["Configuration", "Setting 2 (Model 2, Model 4), version 3"], ["Owner plans", "Visible"], ["Trials", "On"], ["Self-service", "On"],
+            ["Period-end processing", "Off"], ["Billing", "Off"], ["Publishing gate", "Off"], ["Latest sign-off", "None"]]);
+        const outcome = screen.getByRole("region", { name: "What the gate would do" });
+        expect(outcome.textContent).toContain("All 8 restaurants in Ethiopia");
+        expect(within(outcome).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Exempt 3", "Allowed 2", "Blocked 3", "Couldn't evaluate 0"]);
+        expect(outcome.textContent).toContain("Published menus without a plan2");
+        expect(outcome.textContent).toContain("counts menus, not restaurants");
         expect(screen.queryByRole("checkbox", { name: /gate/i })).toBeNull(); // nothing turns the gate on
         expect(publishGateSummary).toHaveBeenCalledWith("ET");
     });
@@ -110,7 +111,7 @@ describe("publishing-gate dry run page", () => {
 
     it("loads a section only when opened, in plain words, and pages through it", async () => {
         render(<Page />);
-        await screen.findByRole("region", { name: "Counts" });
+        await screen.findByRole("region", { name: "Before you can sign off" });
         expect(publishGateSection).not.toHaveBeenCalled();
 
         const blocked = await openSection(/^Blocked/);
@@ -153,16 +154,97 @@ describe("publishing-gate dry run page", () => {
 
     it("requires the non-empty review sections to be opened before signing off", async () => {
         render(<Page />);
-        await screen.findByRole("region", { name: "Counts" });
+        await screen.findByRole("region", { name: "Before you can sign off" });
         expect((signOffButton() as HTMLButtonElement).disabled).toBe(true);
         expect(screen.getByText("Open Blocked, Published menus without a plan and Needs review before signing off.")).toBeTruthy();
         await openRequired();
         expect((signOffButton() as HTMLButtonElement).disabled).toBe(false);
     });
 
+    const later = () => { let done: (v: unknown) => void = () => undefined; return { promise: new Promise((r) => { done = r; }), done: (v: unknown) => done(v) }; };
+    const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    const steps = () => within(screen.getByRole("list", { name: "Sections to open" })).getAllByRole("listitem").map((li) => li.textContent);
+
+    it("marks each section as opened, and an empty one as nothing to open", async () => {
+        publishGateSummary.mockResolvedValue({ data: summary({ counts: { ...summary().counts, review: 0 } }) });
+        render(<Page />);
+        await screen.findByRole("region", { name: "Before you can sign off" });
+        expect(steps()).toEqual(["Blocked (3) Not opened", "Published menus without a plan (2) Not opened", "Needs review (0) Nothing to open"]);
+        await openSection(/^Blocked/);
+        expect(steps()[0]).toBe("Blocked (3) Opened");
+        await openSection(/^Published menus without a plan/);
+        expect((signOffButton() as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it("doesn't count a section as opened when its answer comes after another market was chosen", async () => {
+        render(<Page />);
+        await screen.findByRole("region", { name: "Before you can sign off" });
+        const slow = later();
+        publishGateSection.mockReturnValueOnce(slow.promise);
+        fireEvent.click(screen.getByRole("button", { name: /^Blocked/ }));
+        publishGateSummary.mockResolvedValue({ data: summary({ market: "US" }) });
+        fireEvent.click(screen.getByRole("radio", { name: "United States (US)" }));
+        await screen.findByRole("button", { name: /^Sign off US/ });
+        slow.done(page("BLOCKED", [row("Cafe One")]));
+        await settle();
+        expect(steps()[0]).toBe("Blocked (3) Not opened");
+        expect(screen.queryByText("Cafe One")).toBeNull();
+    });
+
+    it("doesn't count a section as opened when the report was replaced meanwhile", async () => {
+        render(<Page />);
+        await screen.findByRole("region", { name: "Before you can sign off" });
+        const slow = later();
+        publishGateSection.mockReturnValueOnce(slow.promise);
+        fireEvent.click(screen.getByRole("button", { name: /^Blocked/ }));
+        publishGateSummary.mockResolvedValue({ data: summary({ fingerprint: FP2 }) });
+        fireEvent.click(screen.getByRole("button", { name: "Refresh report" }));
+        await waitFor(() => expect(publishGateSummary).toHaveBeenCalledTimes(2));
+        await settle();
+        slow.done(page("BLOCKED", [row("Cafe One")]));
+        await settle();
+        expect(steps()[0]).toBe("Blocked (3) Not opened");
+    });
+
+    it("never shows one market's report under the other", async () => {
+        const slow = later();
+        publishGateSummary.mockImplementation((m: string) => m === "ET" ? slow.promise : Promise.resolve({ data: summary({ market: "US" }) }));
+        render(<Page />);
+        fireEvent.click(screen.getByRole("radio", { name: "United States (US)" }));
+        await screen.findByText("All 8 restaurants in the United States");
+        slow.done({ data: summary({ counts: { ...summary().counts, total: 99 } }) });
+        await settle();
+        expect(screen.getByText("All 8 restaurants in the United States")).toBeTruthy();
+    });
+
+    it("keeps the opened sections when a refresh brings the same report", async () => {
+        render(<Page />);
+        await screen.findByRole("region", { name: "Before you can sign off" });
+        await openRequired();
+        fireEvent.click(screen.getByRole("button", { name: "Refresh report" }));
+        await waitFor(() => expect(publishGateSummary).toHaveBeenCalledTimes(2));
+        await settle();
+        expect((signOffButton() as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it("says what couldn't be loaded and tries again: the report, then a section", async () => {
+        publishGateSummary.mockRejectedValueOnce(new Error("x"));
+        render(<Page />);
+        expect((await screen.findByRole("alert")).textContent).toBe("Couldn't load the dry run.");
+        fireEvent.click(screen.getByRole("button", { name: /^Try again/ }));
+        await screen.findByRole("region", { name: "Before you can sign off" });
+        publishGateSection.mockRejectedValueOnce(new Error("x"));
+        fireEvent.click(screen.getByRole("button", { name: /^Blocked/ }));
+        expect((await screen.findByRole("alert")).textContent).toBe("Couldn't load this section.");
+        expect(steps()[0]).toBe("Blocked (3) Not opened");
+        fireEvent.click(screen.getByRole("button", { name: /^Try again/ }));
+        await screen.findByRole("table", { name: "Blocked" });
+        expect(steps()[0]).toBe("Blocked (3) Opened");
+    });
+
     it("won't open the sign-off when the report changed since the review started", async () => {
         render(<Page />);
-        await screen.findByRole("region", { name: "Counts" });
+        await screen.findByRole("region", { name: "Before you can sign off" });
         await openRequired();
         publishGateSummary.mockResolvedValue({ data: summary({ fingerprint: FP2 }) });
         fireEvent.click(signOffButton());
@@ -175,15 +257,15 @@ describe("publishing-gate dry run page", () => {
 
     it("signs off the exact reviewed report after an explicit confirmation", async () => {
         render(<Page />);
-        await screen.findByRole("region", { name: "Counts" });
+        await screen.findByRole("region", { name: "Before you can sign off" });
         await openRequired();
         fireEvent.click(signOffButton());
 
         const dialog = await screen.findByRole("dialog", { name: "Sign off the ET dry run" });
         expect(dialog.textContent).toContain("It does not turn on publishing restrictions");
-        expect(dialog.textContent).toContain("2026-12-01");
+        expect(dialog.textContent).toContain("Dec 1, 2026, 12:00 AM UTC");
         expect(dialog.textContent).toContain("aaaaaaaaaaaa");
-        expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Cancel" }));
+        expect(document.activeElement).toBe(dialog);
         const confirm = within(dialog).getByRole("button", { name: "Sign off ET" }) as HTMLButtonElement;
         expect(confirm.disabled).toBe(true);
         fireEvent.click(within(dialog).getByRole("checkbox", { name: "I have reviewed this report for ET" }));
@@ -200,7 +282,7 @@ describe("publishing-gate dry run page", () => {
 
     it("Escape cancels the dialog and returns focus to the trigger", async () => {
         render(<Page />);
-        await screen.findByRole("region", { name: "Counts" });
+        await screen.findByRole("region", { name: "Before you can sign off" });
         await openRequired();
         fireEvent.click(signOffButton());
         await screen.findByRole("dialog");
@@ -219,7 +301,7 @@ describe("publishing-gate dry run page", () => {
     ])("explains a refused sign-off when %s and never retries", async (_label, err, text) => {
         signOffPublishGate.mockRejectedValue(err);
         render(<Page />);
-        await screen.findByRole("region", { name: "Counts" });
+        await screen.findByRole("region", { name: "Before you can sign off" });
         await openRequired();
         fireEvent.click(signOffButton());
         const dialog = await screen.findByRole("dialog");
@@ -232,7 +314,7 @@ describe("publishing-gate dry run page", () => {
 
     it("only reads the report and posts the sign-off: nothing else changes", async () => {
         render(<Page />);
-        await screen.findByRole("region", { name: "Counts" });
+        await screen.findByRole("region", { name: "Before you can sign off" });
         await openRequired();
         fireEvent.click(screen.getByRole("button", { name: "Refresh report" }));
         await waitFor(() => expect(publishGateSummary).toHaveBeenCalledTimes(2));
