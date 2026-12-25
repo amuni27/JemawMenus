@@ -12,6 +12,7 @@ vi.mock("../../pages/admin/Dashboard", () => ({ default: () => <p>Dashboard page
 vi.mock("../../app/context/AuthContext", () => ({ useAuth: () => ({ business: { id: "biz-1", name: "Cafe" } }) }));
 
 const { routes } = await import("../routes.tsx");
+await import("../../pages/public/Landing"); // loaded beforehand, so the redirect check doesn't depend on loading speed
 
 afterEach(() => cleanup());
 
@@ -24,7 +25,7 @@ function renderAt(path: string) {
 describe("public routes after the pricing and stub cleanup", () => {
     it("redirects /pricing to the home page", async () => {
         const router = renderAt("/pricing");
-        expect(await screen.findByRole("link", { name: "Get started" })).toBeTruthy();
+        expect(await screen.findByRole("heading", { level: 1, name: /^A warm welcome/ })).toBeTruthy(); // AGF-S2-47
         expect(router.state.location.pathname).toBe("/");
         expect(document.body.textContent).not.toMatch(/\$\d|Starter|Enterprise|Choose/);
     });
