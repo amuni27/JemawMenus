@@ -147,7 +147,7 @@ describe("menu edit form", () => {
         await waitFor(() => expect(nameInput().value).toBe("Staff Menu"));
 
         fireEvent.change(nameInput(), { target: { value: "Staff Meals" } });
-        fireEvent.click(screen.getByRole("button", { name: "Update" }));
+        fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
         await waitFor(() => expect(updateMenu).toHaveBeenCalled());
         expect(updateMenu.mock.calls[0][1]).toMatchObject({ name: "Staff Meals", visibility: "PRIVATE" });
@@ -161,7 +161,7 @@ describe("menu edit form", () => {
         await waitFor(() => expect(typeSelect().value).toBe("t-lunch"));
 
         fireEvent.change(typeSelect(), { target: { value: "t-dinner" } });
-        fireEvent.click(screen.getByRole("button", { name: "Update" }));
+        fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
         await waitFor(() => expect(updateMenu).toHaveBeenCalled());
         expect(updateMenu.mock.calls[0]).toEqual(["m1", expect.objectContaining({ menuTypeId: "t-dinner", visibility: "PRIVATE" })]);
@@ -174,7 +174,7 @@ describe("menu edit form", () => {
         const description = await screen.findByDisplayValue("For staff");
 
         fireEvent.change(description, { target: { value: "" } });
-        fireEvent.click(screen.getByRole("button", { name: "Update" }));
+        fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
         await waitFor(() => expect(updateMenu).toHaveBeenCalled());
         expect(updateMenu.mock.calls[0][1]).toMatchObject({ description: "" });
@@ -187,7 +187,7 @@ describe("menu edit form", () => {
         await typesLoaded();
         await waitFor(() => expect(nameInput().value).toBe("Staff Menu"));
 
-        fireEvent.click(screen.getByRole("button", { name: "Update" }));
+        fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
         expect((await screen.findByRole("alert")).textContent).toBe("Invalid menu type");
         expect(screen.queryByText(/^At /)).toBeNull();

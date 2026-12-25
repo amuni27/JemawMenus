@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import menuApi from "../../api/menuApi";
 import MenuWizard from "./MenuWizard";
+import MenuFormFrame from "./MenuFormFrame";
 import { Menu, MenuDto } from "../../types/menu";
 import LoadError from "../../components/ui/LoadError";
 import { errorMessage, isNotFound } from "../../utils/errorMessage";
@@ -35,10 +36,19 @@ export default function MenuEditPage() {
     navigate(`/${tenantSlug}/admin/menus`);
   };
 
-  if (loading) return <p className="p-6">Loading...</p>;
+  const framed = (content: ReactNode) => (
+    <MenuFormFrame title="Edit menu" text="Change this menu's details and who can see it. Its dishes stay as they are.">{content}</MenuFormFrame>
+  );
+
+  if (loading) return framed(
+    <div className="mf-box mf-wait" role="status">
+      <span className="mf-sr">Loading menu</span>
+      {[1, 2, 3, 4].map((i) => <i key={i} aria-hidden="true" />)}
+    </div>
+  );
   if (notFound) return <NotFound context="owner" />;
-  if (error) return <div className="p-6"><LoadError message={error} onRetry={() => { setLoading(true); setError(""); setAttempt((n) => n + 1); }} /></div>;
-  if (!menu) return <p className="p-6 text-red-600">Menu not found.</p>;
+  if (error) return framed(<LoadError message={error} onRetry={() => { setLoading(true); setError(""); setAttempt((n) => n + 1); }} />);
+  if (!menu) return framed(<p className="text-red-600">Menu not found.</p>);
 
   // Send the menu's actual visibility: an edit must never publish a PRIVATE menu (AGF-S1-14)
   const initial: Partial<MenuDto> = {
@@ -50,5 +60,5 @@ export default function MenuEditPage() {
     isActive: menu.active,
   };
 
-  return <MenuWizard initial={initial} onSave={handleSave} />;
+  return framed(<MenuWizard initial={initial} onSave={handleSave} />);
 }

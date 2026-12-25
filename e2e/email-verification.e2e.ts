@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { randomUUID } from "node:crypto";
+import { settledAxe } from "./support/axe";
 
 // AGF-S2-22 J17: email verification with the publish gate on (playwright.config.ts enables it for the suite's own
 // demo backend). A new owner signs in as before and can build a menu, but publishing waits for verification; the link
@@ -41,6 +42,29 @@ test.describe("J17 email verification", () => {
         await page.goto(`/${businessId}/admin/menus/${menu.id}`);
         await page.getByRole("button", { name: "Publish" }).click();
         await expect(page.getByRole("alert")).toHaveText("Verify your email to publish menus.");
+
+        // The menu form is refused too: it keeps what was typed, no longer promises "Live", and can save a draft (AGF-S2-57)
+        await page.goto(`/${businessId}/admin/menus/new`);
+        await page.getByRole("textbox", { name: "Menu Name" }).fill(`Form ${stamp}`);
+        await page.getByRole("combobox", { name: "Menu Type" }).selectOption({ label: lunch.name });
+        await page.getByRole("checkbox", { name: "Published" }).check();
+        await expect(page.getByTestId("after-saving")).toContainText("After saving: Live");
+        await page.getByRole("button", { name: "Save Menu" }).click();
+        const refused = page.getByRole("region", { name: "Publishing refused" });
+        await expect(refused).toContainText("Verify your email to publish menus.");
+        await expect(page.locator(":focus")).toContainText("Verify your email to publish menus.");
+        await expect(page.getByTestId("after-saving")).toContainText("Can't be published yet.");
+        await expect(page.getByRole("textbox", { name: "Menu Name" })).toHaveValue(`Form ${stamp}`);
+        await expect(page.locator(".animate-toast")).toHaveCount(0, { timeout: 5_000 }); // axe would measure it mid-fade
+        for (const [width, height] of [[320, 640], [390, 844], [768, 1024], [720, 450], [1440, 900]]) {
+            await page.setViewportSize({ width, height });
+            expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${width} px`).toBeLessThanOrEqual(0);
+            expect((await (await settledAxe(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations.map((v) => `${v.id}: ${v.nodes.map((n) => `${n.target.join(" ")} ${n.any[0]?.message ?? ""}`).join(" | ")}`), `${width} px`).toEqual([]);
+        }
+        await refused.getByRole("button", { name: "Save as draft instead" }).click();
+        await expect(page).toHaveURL(new RegExp(`/${businessId}/admin/menus$`));
+        const drafts = await (await request.get("/api/menus", { headers: auth })).json() as { name: string; active: boolean; visibility: string }[];
+        expect(drafts.find((m) => m.name === `Form ${stamp}`)).toMatchObject({ active: false, visibility: "PUBLIC" });
 
         // The link from the demo outbox verifies the email
         const outbox = await request.get(`${BACKEND}/api/demo/email-verification-outbox`, { params: { email } });

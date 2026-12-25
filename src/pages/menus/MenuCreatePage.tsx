@@ -1,6 +1,7 @@
 import { useNavigate, useParams } from "react-router-dom";
 import menuApi from "../../api/menuApi";
 import MenuWizard from "./MenuWizard";
+import MenuFormFrame from "./MenuFormFrame";
 import {Menu, MenuDto} from "../../types/menu";
 import { useToast } from "../../components/ui/ToastContext";
 
@@ -17,5 +18,9 @@ export default function MenuCreatePage() {
     navigate(`/${tenantSlug}/admin/menus`);
   };
 
-  return <MenuWizard onSave={handleSave} />;
+  return (
+    <MenuFormFrame title="Create menu" text="Start with the basics. After saving, choose “Edit dishes” to add your dishes.">
+      <MenuWizard onSave={handleSave} />
+    </MenuFormFrame>
+  );
 }
