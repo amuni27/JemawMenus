@@ -63,6 +63,20 @@ describe("special warnings", () => {
         expect(titles([], [category({ categoryId: "hidden" })], [live(["d1"])])).toEqual(["15% off Desserts changes nothing"]);
     });
 
+    it("names the menu and what to do there: dishes with the same name can be in other menus", () => {
+        const text = (s: Special[], c: CategorySpecial[], status: CheckedMenu["status"]) => {
+            const [a] = specialAlerts(s, c, [status === "Live" ? live(["other"]) : { id: "m1", name: "Lunch", status }]);
+            return [a.text, a.action, a.about, a.to];
+        };
+        const closed = (what: string) => [`Its menu, Lunch, is ${what}.`, "Go to Menus", "for Lunch", "menus"];
+        expect(text([special({})], [], "Live")).toEqual(["This dish, or its category, is hidden in Lunch. Show it there, or pause the special.", "Open menu", "Lunch", "menus/m1"]);
+        expect(text([special({})], [], "Private")).toEqual(closed("private"));
+        expect(text([special({})], [], "Unpublished")).toEqual(closed("not published"));
+        expect(text([], [category({ eligibleDishes: 0 })], "Live")).toEqual(["In Lunch, guests can see no dish with a price in this category.", "Open menu", "Lunch", "menus/m1"]);
+        expect(text([], [category({})], "Private")).toEqual(closed("private"));
+        expect(text([special({ status: "NOT_A_DISCOUNT" })], [], "Live")).toEqual(["In Lunch, its special price is no longer lower than its normal price, so guests see the normal price.", "Go to Specials", "for Tibs", "specials"]);
+    });
+
     it("doesn't guess for a menu that couldn't be checked, nor warn about specials that aren't running", () => {
         expect(titles([special({})], [], [live(null)])).toEqual([]);
         expect(titles((["PAUSED", "ENDED", "SCHEDULED"] as const).map((status) => special({ status })), [category({ status: "PAUSED", eligibleDishes: 0 })], [live([])])).toEqual([]);

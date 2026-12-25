@@ -199,8 +199,10 @@ describe("specials", () => {
         await screen.findByText("Special on Doro Wat isn't shown");
         const running = within(await box("Specials running now"));
         expect(running.getAllByRole("listitem").map((li) => li.textContent)).toEqual(["TibsToday until 17:00", "Mains, 10% offEvery day"]);
-        expect(screen.getByText("Special on Kitfo can't be seen")).toBeTruthy();
-        expect(href("Go to Specials for Kitfo")).toBe("/biz-1/admin/specials");
+        const kitfo = screen.getByText("Special on Kitfo can't be seen").closest("li")!;
+        expect(kitfo.textContent).toContain("This dish, or its category, is hidden in All-Day.");
+        expect(within(kitfo).getByRole("link", { name: "Open menu All-Day" }).getAttribute("href")).toBe("/biz-1/admin/menus/m1");
+        expect(href("Go to Specials for Doro Wat")).toBe("/biz-1/admin/specials");
     });
 
     it("shows the three most serious warnings; the others are one press away", async () => {

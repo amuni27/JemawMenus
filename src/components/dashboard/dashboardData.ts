@@ -78,18 +78,22 @@ export type Alert = {
 /** Running specials that guests don't get. Nothing is said about a menu that couldn't be checked. */
 export function specialAlerts(specials: Special[], categorySpecials: CategorySpecial[], menus: CheckedMenu[]): Alert[] {
     const alert = (id: string, about: string, title: string, text: string): Alert => ({ key: id, title, text, action: "Go to Specials", about: `for ${about}`, to: "specials" });
+    // Dishes with the same name can be in several menus, so each text names the menu, and the button opens the place to fix it
+    const unseen = (id: string, title: string, menu: CheckedMenu, text: string): Alert => menu.status === "Live"
+        ? { key: id, title, text, action: "Open menu", about: menu.name, to: `menus/${menu.id}` }
+        : { key: id, title, text: `Its menu, ${menu.name}, is ${menu.status === "Private" ? "private" : "not published"}.`, action: "Go to Menus", about: `for ${menu.name}`, to: "menus" };
     const menuOf = (s: { menuId: string }) => menus.find((m) => m.id === s.menuId);
     return [
         ...specials.flatMap((s) => {
-            if (s.status === "NOT_A_DISCOUNT") return [alert(s.id, s.itemName, `Special on ${s.itemName} isn't shown`, "Its special price is no longer lower than its normal price, so guests see the normal price.")];
+            if (s.status === "NOT_A_DISCOUNT") return [alert(s.id, s.itemName, `Special on ${s.itemName} isn't shown`, `In ${s.menuName}, its special price is no longer lower than its normal price, so guests see the normal price.`)];
             const menu = menuOf(s);
             if (s.status !== "ACTIVE" || !menu || menu.dishes === null || visible(menu).some((d) => d.id === s.menuItemId)) return [];
-            return [alert(s.id, s.itemName, `Special on ${s.itemName} can't be seen`, "It is running, but the dish is hidden or in a menu guests can't see.")];
+            return [unseen(s.id, `Special on ${s.itemName} can't be seen`, menu, `This dish, or its category, is hidden in ${menu.name}. Show it there, or pause the special.`)];
         }),
         ...categorySpecials.flatMap((s) => {
             const menu = menuOf(s);
             if (s.status !== "ACTIVE" || !menu || menu.dishes === null || (s.eligibleDishes > 0 && menu.categories?.includes(s.categoryId))) return [];
-            return [alert(s.id, s.categoryName, `${s.discountPercent}% off ${s.categoryName} changes nothing`, "Guests can see no dish with a price in this category.")];
+            return [unseen(s.id, `${s.discountPercent}% off ${s.categoryName} changes nothing`, menu, `In ${menu.name}, guests can see no dish with a price in this category.`)];
         }),
     ];
 }
