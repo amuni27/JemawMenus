@@ -55,6 +55,7 @@ does not replace real-device or screen-reader checks (S2-27) or production verif
 | J49 | Super Admin Overview (AGF-S2-51; smoke project, real backend, no stubs): figures match the API, the page only reads, a chart read by keyboard and as a table, six widths, axe. J24 also checks an ad's delivery report |
 | J50 | Subscriptions, Plan requests and Monetization (AGF-S2-52; smoke project, real backend, no stubs): a manual subscription without an end date appears under "End dates to review" and on the Overview; details beside the list or in its place, Back and focus; request tabs; plan counts match the API; five widths, axe |
 | J51 | Prices, Exceptions and the two ad pages (AGF-S2-53; smoke project, real backend, no stubs): the price dialog (errors keep the input, Enter submits, focus returns), figures and tabs match the API, five widths, axe. Populated exceptions: unit tests |
+| J53 | Menus page (AGF-S2-56; smoke project, real backend, no stubs; changes only menus it creates): from 320 to 1440 px and at 200% zoom nothing scrolls sideways or is cut off, with very long names, "More" and the windows open; live menus first, newest first; the Delete windows for menu, category and dish and the Duplicate window start on the right control, keep Tab inside and give the focus back; no axe findings. Loading and empty: unit tests |
 
 ## Run locally
 

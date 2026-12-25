@@ -1,0 +1,18 @@
+/* AGF-S2-56: the Delete window. A separate file on purpose: shared Tailwind styles count toward the guest menu's download limit. */
+.dd-modal.dd-modal { max-width: 448px; margin: 16px; } /* also the Duplicate window: never touches the edges of a phone */
+.dd-box { font-size: 15px; line-height: 22px; color: #374151; overflow-wrap: anywhere; }
+.dd-box:focus { outline: none; } /* holds the focus only while its buttons are disabled */
+.dd-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.dd-head h2 { font-size: 20px; line-height: 28px; font-weight: 700; }
+.dd-head button { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin: -8px -10px -8px 0; border-radius: 10px; color: #4b5563; }
+.dd-head button:hover { background: #f3f4f6; }
+.dd-head button:focus-visible { outline: 2px solid #111827; outline-offset: -2px; }
+.dd-head svg { width: 20px; height: 20px; }
+.dd-box strong { font-weight: 600; color: #111827; }
+.dd-live { display: flex; gap: 10px; margin-top: 14px; padding: 12px; border: 1px solid #fde68a; border-radius: 10px; background: #fffbeb; font-size: 14px; line-height: 20px; color: #78350f; }
+.dd-live svg { flex: none; width: 18px; height: 18px; margin-top: 1px; }
+.dd-error { margin-top: 14px; font-size: 14px; color: #b91c1c; }
+.dd-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.dd-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 24px; }
+.dd-actions button { min-height: 40px; }
+@media (max-width: 479px) { .dd-actions button { flex: 1; min-height: 44px; } }

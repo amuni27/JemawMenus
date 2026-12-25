@@ -1,10 +1,12 @@
-import { FormEvent, useState } from "react";
+import { FormEvent, useRef, useState } from "react";
 import Modal from "../ui/Modal";
 import ModalHeader from "../ui/ModalHeader";
 import Button from "../ui/Button";
 import menuApi from "../../api/menuApi";
 import { Menu, MenuDuplicateResult } from "../../types/menu";
 import { useFieldErrors } from "../../utils/fieldErrors";
+import { useDialogFocus } from "../../hooks/useDialogFocus";
+import "./deleteDialog.css";
 
 const MAX_NAME = 255;
 const SUFFIX = " (copy)";
@@ -27,6 +29,8 @@ export default function DuplicateMenuDialog({ menu, onClose, onDuplicated }: Pro
     const [error, setError] = useState("");
     const [blank, setBlank] = useState(false);
     const serverErrors = useFieldErrors(); // AGF-S2-11
+    const dialog = useRef<HTMLDivElement>(null);
+    useDialogFocus(dialog, busy); // AGF-S2-56
 
     const close = () => {
         if (!busy) onClose();
@@ -56,14 +60,17 @@ export default function DuplicateMenuDialog({ menu, onClose, onDuplicated }: Pro
         ?? serverErrors.errorFor("name", name.trim());
 
     return (
-        <Modal open onClose={close} className="max-w-md">
-            <div role="dialog" aria-modal="true" aria-label="Duplicate menu">
+        <Modal open onClose={close} className="dd-modal">
+            <div ref={dialog} role="dialog" aria-modal="true" aria-label="Duplicate menu" tabIndex={-1} className="focus:outline-none">
                 <ModalHeader title="Duplicate menu" onClose={close} />
                 <form onSubmit={submit} noValidate>
                     <p className="text-sm text-gray-700">
                         Copies all categories and items of <strong>{menu.name}</strong> into a new, unpublished menu.
                     </p>
-                    <p className="mt-1 text-xs text-gray-500">Sold-out items become available. Hidden items stay hidden.</p>
+                    <p className="mt-1 text-xs text-gray-500">
+                        {menu.menuTypeName && `The new menu keeps the type ${menu.menuTypeName} unless you change it later in “Edit details”. `}
+                        Sold-out items become available. Hidden items stay hidden.
+                    </p>
 
                     <label htmlFor="duplicate-menu-name" className="mt-4 mb-1 block text-sm font-medium text-gray-700">
                         Name of the new menu

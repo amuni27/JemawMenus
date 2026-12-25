@@ -22,7 +22,7 @@ import CategoryModal from "./CategoryModal.tsx";
 import type {Category} from "../../types/menu.ts";
 import { Eye, EyeOff, GripVertical, Pencil, Trash2 } from "lucide-react";
 import { errorMessage } from "../../utils/errorMessage";
-import DeleteCategoryModal from "./DeleteCategoryModal.tsx";
+import DeleteDialog from "./DeleteDialog.tsx";
 
 interface Props {
     menuId?: string;
@@ -255,7 +255,7 @@ export default function CategoryList({ menuId, categories, loading, error, onCre
                                     <Pencil size={16} />
                                 </button>
                                 <button
-                                    onClick={() => openDelete(c)}
+                                    onClick={(e) => { e.currentTarget.focus(); openDelete(c); }} // Safari doesn't focus a clicked button
                                     className="rounded bg-gray-50 px-2 py-0.5 text-xs hover:bg-gray-100"
                                 >
                                     <Trash2 size={16} />
@@ -278,14 +278,9 @@ export default function CategoryList({ menuId, categories, loading, error, onCre
                 onUpdate={onUpdate}
             />
 
-            <DeleteCategoryModal
-                open={deleteOpen}
-                name={deleting?.name}
-                loading={deleteLoading}
-                error={deleteError}
-                onClose={closeDelete}
-                onConfirm={confirmDelete}
-            />
+            {deleteOpen && deleting && (
+                <DeleteDialog kind="category" name={deleting.name} busy={deleteLoading} error={deleteError} onClose={closeDelete} onConfirm={confirmDelete} />
+            )}
         </div>
     );
 }
