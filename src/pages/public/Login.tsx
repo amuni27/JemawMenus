@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import AuthLayout from '../../components/auth/AuthLayout';
-import { Input } from '../../components/ui/Input';
-import Button from '../../components/ui/Button';
+import { PasswordField, TextField } from '../../components/auth/AuthFields';
 import { useAuth } from '../../app/context/AuthContext';
 import { safeNextPath } from '../../services/session';
 import { landingAfterSignIn } from '../../services/planSelection';
@@ -48,40 +47,39 @@ export default function Login() {
   };
   return (
     <AuthLayout>
-      <form onSubmit={submit} className="space-y-6">
-        <h1 className="text-2xl font-bold">Welcome back</h1>
-        {reasonMessage && !error && (
-          <p role="status" className="rounded bg-amber-50 p-2 text-sm text-amber-800">{reasonMessage}</p>
-        )}
-        {error && <p className="rounded bg-red-50 p-2 text-sm text-red-600">{error}</p>}
-        <Input
-          label="Email"
-          type="email"
-          placeholder="you@example.com"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          required
-        />
-        <Input
-          label="Password"
-          type="password"
-          placeholder="********"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          required
-        />
-        {/* AGF-S2-13A */}
-        <p className="-mt-3 text-right text-sm">
-          <Link className="text-rose-500 hover:underline" to="/auth/forgot-password">Forgot password?</Link>
-        </p>
-        <Button type="submit" variant="primary" isLoading={loading || routing} className="w-full">
-          {loading || routing ? 'Signing in…' : 'Sign in'}
-        </Button>
-        <p className="text-center text-sm">
-          Don’t have an account?{' '}
-          <a className="text-rose-500 hover:underline" href="/auth/register">
-            Sign up
-          </a>
+      <form onSubmit={submit}>
+        <h1>Welcome back.</h1>
+        <p className="au-lead">Sign in to look after your menu.</p>
+        <div className="au-stack">
+          {reasonMessage && !error && <p role="status" className="au-note au-warn">{reasonMessage}</p>}
+          {error && <p role="alert" className="au-note au-bad">{error}</p>}
+          <TextField
+            label="Email"
+            type="email"
+            autoComplete="username"
+            placeholder="you@example.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+          />
+          <PasswordField
+            label="Password"
+            autoComplete="current-password"
+            placeholder="********"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+          />
+          {/* AGF-S2-13A */}
+          <p className="au-forgot">
+            <Link className="au-link" to="/auth/forgot-password">Forgot password?</Link>
+          </p>
+          <button type="submit" className="au-button au-wide" disabled={loading || routing}>
+            {loading || routing ? 'Signing in…' : 'Sign in'}
+          </button>
+        </div>
+        <p className="au-switch">
+          New to Agafari? <Link className="au-link" to="/auth/register">Create an account</Link>
         </p>
       </form>
     </AuthLayout>

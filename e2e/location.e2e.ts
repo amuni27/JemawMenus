@@ -24,14 +24,14 @@ async function personalStep(page: Page, email: string, password: string) {
     await field(page, "Email *").fill(email);
     await page.locator("input[type=password]").nth(0).fill(password);
     await page.locator("input[type=password]").nth(1).fill(password);
-    await page.getByRole("button", { name: "Next" }).click();
+    await page.getByRole("button", { name: "Continue" }).click();
 }
 
 async function finishRegistration(page: Page, shortName: string) {
-    await page.getByRole("button", { name: "Next" }).click();
+    await page.getByRole("button", { name: "Continue" }).click();
     await page.getByLabel("Open 24/7").check();
     await field(page, "Restaurant short name *").fill(shortName);
-    await page.getByRole("button", { name: "Complete Signup" }).click();
+    await page.getByRole("button", { name: "Complete signup" }).click();
     await expect(page.getByText("Registration successful!")).toBeVisible();
 }
 
@@ -102,7 +102,7 @@ test.describe("J11 registration by country", () => {
         await country.selectOption("ET");
         await field(page, "Business Name *").fill("J11 Addis Cafe");
         await page.getByPlaceholder("Enter business phone number").fill("+251911223344");
-        await expect(page.getByRole("button", { name: "Next" })).toBeDisabled(); // the link is required
+        await expect(page.getByRole("button", { name: "Continue" })).toBeDisabled(); // the link is required
         await field(page, "Google Maps link *").fill(LINK);
         expect(await noHorizontalScroll(page)).toBe(true);
         await finishRegistration(page, id);
@@ -126,7 +126,7 @@ test.describe("J11 registration by country", () => {
         await expect(page.getByLabel("Time zone *")).toHaveValue("America/New_York"); // AGF-S2-26: from the state
         await field(page, "ZIP Code *").fill("1011");
         await expect(page.getByText(/12345 or 12345-6789/)).toBeVisible();
-        await expect(page.getByRole("button", { name: "Next" })).toBeDisabled();
+        await expect(page.getByRole("button", { name: "Continue" })).toBeDisabled();
         await field(page, "ZIP Code *").fill("10118");
         await finishRegistration(page, id);
 

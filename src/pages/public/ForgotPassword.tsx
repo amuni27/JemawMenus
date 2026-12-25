@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import AuthLayout from '../../components/auth/AuthLayout';
-import Button from '../../components/ui/Button';
+import { TextField } from '../../components/auth/AuthFields';
 import { passwordResetApi } from '../../api/passwordResetApi';
 import { errorMessage } from '../../utils/errorMessage';
 
@@ -31,34 +31,32 @@ export default function ForgotPassword() {
 
   return (
     <AuthLayout>
-      <form onSubmit={submit} className="space-y-6">
-        <h1 className="text-2xl font-bold">Reset your password</h1>
+      <form onSubmit={submit}>
+        <h1>Reset your password</h1>
         {sent ? (
-          <p role="status" className="rounded bg-emerald-50 p-3 text-sm text-emerald-800">{SENT_MESSAGE}</p>
+          <div className="au-stack"><p role="status" className="au-note au-good">{SENT_MESSAGE}</p></div>
         ) : (
           <>
-            <p className="text-sm text-gray-600">Enter the email you sign in with and we'll send you a link to set a new password.</p>
-            {error && <p role="alert" className="rounded bg-red-50 p-2 text-sm text-red-600">{error}</p>}
-            <div>
-              <label htmlFor="forgot-email" className="mb-1 block text-sm font-medium text-gray-700">Email</label>
-              <input
-                id="forgot-email"
+            <p className="au-lead">Enter the email you sign in with and we'll send you a link to set a new password.</p>
+            <div className="au-stack">
+              {error && <p role="alert" className="au-note au-bad">{error}</p>}
+              <TextField
+                label="Email"
                 type="email"
                 autoComplete="email"
                 required
                 placeholder="you@example.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full rounded-lg border border-gray-300 px-4 py-3 text-sm focus:border-brand-dark focus:outline-none focus:ring-2 focus:ring-brand/50"
               />
+              <button type="submit" className="au-button au-wide" disabled={sending || !email.trim()}>
+                {sending ? 'Send reset link…' : 'Send reset link'}
+              </button>
             </div>
-            <Button type="submit" variant="primary" isLoading={sending} disabled={sending || !email.trim()} className="w-full">
-              Send reset link
-            </Button>
           </>
         )}
-        <p className="text-center text-sm">
-          <Link className="text-rose-500 hover:underline" to="/auth/login">Back to sign in</Link>
+        <p className="au-switch">
+          <Link className="au-link" to="/auth/login">Back to sign in</Link>
         </p>
       </form>
     </AuthLayout>

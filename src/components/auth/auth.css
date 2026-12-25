@@ -1,0 +1,187 @@
+/* AGF-S2-48: login, registration and the password and email pages, in the landing page's look (landing.css). A separate file on
+   purpose: shared Tailwind styles count toward the guest menu's download limit, these load only with these pages. */
+
+.au { --pad: clamp(22px, 6.6vw, 96px); --line: #e9dfe2; --soft: #5f4f55; --ink: #1d1216; --rose: #e11d48; --link: #be123c;
+  --warm: #fbf6f7; --edge: #8f7b82; --bad: #b3261e; --good: #047857;
+  display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; background: #fff; color: var(--ink);
+  font-size: 17px; line-height: 1.6; -webkit-font-smoothing: antialiased; }
+.au :focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; border-radius: 4px; }
+.au h1 { font-family: "Bodoni Moda", "Bodoni 72", Didot, serif; font-weight: 400; color: inherit; font-size: clamp(44px, 4.6vw, 66px); line-height: 1.04;
+  letter-spacing: -.025em; text-wrap: balance; font-optical-sizing: none; font-variation-settings: "opsz" 28; }
+.au h1:focus { outline: none; }
+.au-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.au-top { display: flex; align-items: center; justify-content: space-between; height: 84px; padding: 0 var(--pad); font-size: 16px; }
+.au-logo { font-size: 17px; line-height: 1; font-weight: 700; letter-spacing: .09em; color: var(--rose); padding: 14px 0; }
+.au-home { padding: 10px 0; }
+.au-home:hover, .au-link:hover { text-decoration: underline; text-underline-offset: 5px; }
+.au-link { color: var(--link); font-weight: 600; padding: 4px 0; }
+.au-lead { color: var(--soft); font-size: 19px; margin-top: 16px; max-width: 34ch; text-wrap: pretty; }
+.au-text { color: var(--soft); font-size: 16px; }
+
+.au-button { display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--rose); border-radius: 99px; background: var(--rose);
+  color: #fff; font-size: 17px; line-height: 1; font-weight: 600; white-space: nowrap; padding: 19px 34px; }
+.au-button:hover { background: #be123c; border-color: #be123c; }
+.au-button:focus-visible { border-radius: 99px; }
+.au-button:disabled { background: #f1e6e9; border-color: #f1e6e9; color: #66545a; cursor: not-allowed; }
+.au-back { background: #fff; border-color: var(--edge); color: var(--ink); }
+.au-back:hover { background: var(--warm); border-color: var(--ink); }
+.au-wide { width: 100%; }
+
+/* Fields */
+.au-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+.au-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 16px; }
+.au-label { display: block; font-size: 16px; font-weight: 600; line-height: 1.35; margin-bottom: 7px; }
+.au-box, .au-combo { width: 100%; height: 52px; border: 1px solid var(--edge); border-radius: 12px; background-color: #fff; }
+.au-box { padding: 0 16px; font-size: 17px; }
+.au ::placeholder { color: #75656b; opacity: 1; }
+.au-box:hover, .au-combo:hover { border-color: var(--ink); }
+.au-box:focus, .au-combo:focus-within, .au-time:focus { outline: 2px solid var(--ink); outline-offset: 0; border-color: var(--ink); border-radius: 12px; }
+select.au-box { appearance: none; padding-right: 42px; text-overflow: ellipsis; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%231d1216' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 16px center / 12px; }
+.au-combo { display: flex; align-items: center; }
+.au-combo input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; font-size: 17px; padding: 0 14px 0 16px; }
+.au-combo input:focus { outline: none; }
+.au-combo button { color: var(--link); font-size: 16px; font-weight: 600; height: 44px; padding: 0 14px; margin-right: 4px; }
+.au-combo .PhoneInputCountry { margin: 0; padding-left: 16px; align-self: stretch; }
+.au-combo .PhoneInputCountryIcon { width: 27px; height: 18px; border-radius: 3px; overflow: hidden; background: none; box-shadow: 0 0 0 1px #0002; }
+.au-combo .PhoneInputCountryIcon img { width: 100%; height: 100%; object-fit: cover; }
+.au-combo .PhoneInputCountrySelectArrow { width: 7px; height: 7px; margin-left: 9px; border-color: var(--ink); opacity: 1; }
+.au-combo .PhoneInputCountrySelect:focus-visible + .PhoneInputCountryIcon { outline: 2px solid var(--ink); outline-offset: 3px; }
+.au-combo .PhoneInputInput { padding-left: 12px; }
+.au [aria-invalid=true]:is(.au-box, .au-time), .au-combo:has(> [aria-invalid=true]) { border: 2px solid var(--bad); }
+
+.au-help { color: var(--soft); font-size: 15px; line-height: 1.45; margin-top: 7px; }
+.au-error { display: flex; gap: 8px; color: var(--bad); font-size: 15px; line-height: 1.45; font-weight: 500; margin-top: 7px; overflow-wrap: anywhere; }
+.au-note { display: flex; gap: 10px; border: 1px solid; border-radius: 12px; padding: 13px 16px; font-size: 16px; line-height: 1.45; }
+.au-error::before, .au-bad::before { content: "!" / ""; flex: none; width: 18px; height: 18px; margin-top: 2px; border-radius: 50%; background: var(--bad); color: #fff; font-size: 13px; line-height: 18px; font-weight: 700; text-align: center; }
+.au-bad { color: #7d1a14; background: #fdf0ee; border-color: #e9b8b3; }
+.au-warn { color: #6d4406; background: #fdf6e7; border-color: #e6cf9f; }
+.au-good { color: #065f46; background: #eef8f3; border-color: #b4d9c8; }
+.au-rules { display: grid; grid-template-columns: max-content 1fr; gap: 3px 26px; }
+.au-rules li { display: flex; }
+.au-rules span { flex: none; width: 18px; }
+.au-met { color: var(--good); }
+.au-maps { border: 1px solid var(--line); background: var(--warm); border-radius: 16px; padding: 18px; }
+.au-maps .au-link { display: inline-block; margin-bottom: 10px; }
+.au-maps .au-link::after { content: " ↗" / ""; }
+
+/* Opening hours */
+.au-check { display: flex; align-items: center; gap: 12px; min-height: 44px; font-weight: 600; font-size: 16px; cursor: pointer; }
+.au-check input { width: 22px; height: 22px; flex: none; accent-color: var(--rose); }
+.au-always { border: 1px solid var(--line); border-radius: 12px; padding: 3px 16px; }
+.au-week { min-width: 0; }
+.au-week > .au-help, .au-week > .au-error { margin: 0 0 10px; }
+.au-week > .au-help:empty { margin: 0; }
+.au-week > .au-help[role=status] { margin: 10px 0 0; }
+.au-day { display: grid; grid-template-columns: 136px 1fr auto; align-items: center; column-gap: 12px; border-top: 1px solid var(--line); padding: 7px 0; min-height: 59px; }
+.au-day:nth-last-child(2) { border-bottom: 1px solid var(--line); }
+.au-line { display: contents; }
+.au-times { display: flex; align-items: center; gap: 9px; color: var(--soft); font-size: 15px; }
+.au-times[hidden] { display: none; }
+.au-time { width: 138px; height: 44px; border: 1px solid var(--edge); border-radius: 10px; background: #fff; color: var(--ink); font-size: 16px; padding: 0 9px; }
+.au-closed { color: var(--soft); font-size: 16px; }
+.au-copy { grid-column: 3; grid-row: 1; color: var(--link); font-size: 15px; font-weight: 600; min-height: 44px; padding: 0 2px; }
+.au-copy:hover { text-decoration: underline; text-underline-offset: 4px; }
+.au-day > .au-help, .au-day > .au-error { grid-column: 2 / -1; margin: 3px 0 4px; }
+
+.au-actions { display: flex; gap: 14px; margin-top: 30px; }
+.au-actions > :last-child { margin-left: auto; }
+.au-why { text-align: right; margin-top: 10px; }
+.au-switch { color: var(--soft); font-size: 16px; margin-top: 26px; }
+.au-required { margin: 0 0 18px; }
+.au-required + .au-note { margin-bottom: 20px; }
+
+/* Login, password and email pages: form and guest menu */
+.au-page { flex: 1; display: grid; }
+.au-single { grid-template-columns: 1.1fr 1fr; }
+.au-form { align-self: center; justify-self: center; width: 100%; max-width: calc(446px + 2 * var(--pad)); padding: 36px var(--pad) 72px; }
+.au-form .au-stack { margin-top: 32px; }
+.au-forgot { display: flex; justify-content: flex-end; margin: -10px 0 -4px; font-size: 16px; }
+.au-stage { --w: clamp(300px, 25vw, 370px); --x: calc(50% + 34px); position: relative; overflow: hidden; min-height: 560px; background: var(--warm); border-bottom: 1px solid var(--ink); }
+.au-phone { --u: calc(var(--w) / 412); position: absolute; top: max(56px, calc(100% - var(--w) * 1.95)); left: var(--x); transform: translateX(-50%); width: var(--w);
+  background: #141113; border-radius: calc(64 * var(--u)); padding: calc(11 * var(--u)); box-shadow: inset 0 0 0 calc(2 * var(--u)) #4a4145; }
+.au-screen { border-radius: calc(53 * var(--u)); overflow: hidden; background: #fff; }
+.au-screen img { width: 100%; height: auto; }
+.au-bar { display: flex; align-items: center; justify-content: space-between; height: calc(54 * var(--u)); padding: 0 calc(30 * var(--u)); position: relative; color: #111; }
+.au-bar b { font-size: calc(17 * var(--u)); line-height: 1; font-weight: 600; }
+.au-bar i { position: absolute; left: 50%; top: calc(12 * var(--u)); width: calc(112 * var(--u)); height: calc(31 * var(--u)); margin-left: calc(-56 * var(--u)); border-radius: 99px; background: #141113; }
+.au-bar svg { width: calc(60 * var(--u)); }
+.au-card { position: absolute; bottom: 0; left: calc(var(--x) - var(--w) / 2 - 118px); width: 176px; padding: 20px 16px 16px; display: grid; gap: 4px; justify-items: center; text-align: center;
+  background: #fff; border: 1px solid #cdb9bf; border-bottom: 0; }
+.au-card strong { font-size: 19px; line-height: 1.2; font-weight: 700; }
+.au-card span { font-size: 14px; line-height: 1.35; color: #333; }
+.au-qr { width: 84%; height: auto; margin-top: 10px; }
+
+/* Registration: steps and form */
+.au-reg { grid-template-columns: minmax(0, .78fr) minmax(0, 1fr); }
+.au-side { background: var(--warm); padding: 64px 4vw 64px var(--pad); }
+.au-side > div { position: sticky; top: 40px; }
+.au-fields { width: 100%; max-width: calc(600px + 5vw + var(--pad)); padding: 64px var(--pad) 72px 5vw; }
+.au-steps { margin-top: 48px; max-width: 340px; }
+.au-steps li { display: flex; align-items: center; gap: 18px; border-top: 1px solid #d9c8cd; padding: 13px 0; color: var(--soft); font-size: 18px; }
+.au-steps b { font-family: "Bodoni Moda", "Bodoni 72", Didot, serif; font-weight: 400; font-size: 38px; line-height: 1.1; width: 26px; font-optical-sizing: none; font-variation-settings: "opsz" 28; }
+.au-steps [aria-current] { color: var(--ink); font-weight: 600; border-color: var(--ink); }
+.au-steps [aria-current] b { color: var(--rose); }
+.au-steps .au-done { color: var(--ink); }
+.au-steps em { margin-left: auto; font-style: normal; color: var(--good); font-size: 15px; font-weight: 600; }
+
+@media (min-width: 701px) and (max-width: 1100px) {
+  .au-stage { --w: 310px; }
+  .au-card { left: calc(var(--x) - var(--w) / 2 - 66px); width: 132px; padding: 14px 10px 10px; }
+  .au-card strong { font-size: 16px; }
+  .au-form { padding-inline: 44px; max-width: 534px; }
+  .au-reg { grid-template-columns: clamp(272px, 31vw, 330px) minmax(0, 1fr); }
+  .au-side { padding: 44px 24px 40px var(--pad); }
+  .au-reg h1 { font-size: 36px; }
+  .au-lead { font-size: 17px; }
+  .au-steps { margin-top: 32px; }
+  .au-steps li { gap: 12px; font-size: 17px; }
+  .au-steps em { font-size: 14px; }
+  .au-fields { padding: 44px var(--pad) 56px 32px; }
+}
+
+@media (max-width: 900px) {
+  .au-stage { --w: 284px; }
+  .au-rules { gap: 3px 14px; }
+  .au-day { grid-template-columns: 1fr auto; }
+  .au-day .au-times, .au-day > .au-help, .au-day > .au-error { grid-column: 1 / -1; }
+  .au-closed, .au-copy { grid-column: 2; grid-row: 1; }
+}
+
+@media (max-width: 700px) {
+  .au h1 { font-size: 38px; }
+  .au-top { height: 64px; }
+  .au-single, .au-reg { grid-template-columns: minmax(0, 1fr); align-content: start; }
+  .au-stage { display: none; }
+  .au-form { align-self: start; max-width: 524px; padding: 26px 22px 48px; }
+  .au-form .au-stack { margin-top: 24px; }
+  .au-lead { font-size: 17px; margin-top: 8px; max-width: none; }
+  .au-side { padding: 20px 22px 22px; }
+  .au-side > div { position: static; display: flex; flex-direction: column; }
+  .au-steps { order: -1; margin: 0 0 20px; max-width: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .au-steps li { gap: 7px; border-top-width: 2px; padding: 7px 0 0; font-size: 16px; }
+  .au-steps b { font-size: 24px; width: auto; }
+  .au-steps .au-done { border-color: var(--good); }
+  .au-steps em { margin: 0; font-size: 0; }
+  .au-steps em::before { content: "✓" / ""; font-size: 16px; }
+  .au-fields { max-width: none; padding: 24px 22px 48px; }
+  .au-actions .au-button { padding: 18px 26px; }
+  .au-actions > :last-child { flex: 1; }
+  .au-why, .au-switch { text-align: center; }
+  .au-switch { margin-top: 22px; }
+  .au-day { padding: 4px 0; }
+  .au-day:has(.au-times:not([hidden])) { padding-bottom: 13px; }
+  .au-time { flex: 1; min-width: 0; width: auto; height: 48px; }
+}
+
+@media (max-width: 480px) { .au-two { grid-template-columns: minmax(0, 1fr); } }
+
+@media (max-width: 359px) {
+  .au h1 { font-size: 34px; }
+  .au-rules { grid-template-columns: minmax(0, 1fr); }
+  .au-steps { gap: 6px; }
+  .au-steps li { font-size: 14px; gap: 4px; }
+  .au-actions { gap: 10px; }
+  .au-actions .au-button { padding: 17px 16px; }
+  .au-time::-webkit-calendar-picker-indicator { display: none; }
+}

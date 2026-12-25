@@ -1,21 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import AuthLayout from '../../components/auth/AuthLayout';
-import Button from '../../components/ui/Button';
+import { PasswordField, PasswordRules } from '../../components/auth/AuthFields';
 import { passwordResetApi } from '../../api/passwordResetApi';
-import { passwordChecks, isStrongPassword } from '../../utils/passwordPolicy';
+import { isStrongPassword } from '../../utils/passwordPolicy';
 import { useFieldErrors } from '../../utils/fieldErrors';
 
 // AGF-S2-13A: opened from the emailed link /auth/reset-password#token=…  The token lives in the URL fragment (never
 // sent to a server); it is kept in memory only and removed from the address bar straight away.
-
-const RULES: { key: keyof ReturnType<typeof passwordChecks>; label: string }[] = [
-  { key: 'minLength', label: 'At least 8 characters' },
-  { key: 'lowercase', label: 'One lowercase letter' },
-  { key: 'uppercase', label: 'One uppercase letter' },
-  { key: 'number', label: 'One number' },
-  { key: 'symbol', label: 'One symbol' },
-];
 
 function tokenFrom(hash: string): string {
   const match = /(?:^#|&)token=([^&]+)/.exec(hash);
@@ -38,7 +30,6 @@ export default function ResetPassword() {
     if (location.hash) navigate(location.pathname, { replace: true });
   }, [location.hash, location.pathname, navigate]);
 
-  const checks = passwordChecks(password);
   const mismatch = confirm.length > 0 && confirm !== password;
   const ready = isStrongPassword(password) && confirm === password && !saving;
 
@@ -64,72 +55,46 @@ export default function ResetPassword() {
 
   return (
     <AuthLayout>
-      <div className="space-y-6">
-        <h1 className="text-2xl font-bold">Set a new password</h1>
+      <h1>Set a new password</h1>
 
-        {state === 'done' && (
-          <div className="space-y-4">
-            <p role="status" className="rounded bg-emerald-50 p-3 text-sm text-emerald-800">
-              Your password has been changed. Sign in with your new password.
-            </p>
-            <Link to="/auth/login" className="block w-full rounded-md bg-brand-dark px-4 py-2 text-center text-sm font-medium text-white hover:bg-rose-700">
-              Sign in
-            </Link>
-          </div>
-        )}
+      {state === 'done' && (
+        <div className="au-stack">
+          <p role="status" className="au-note au-good">Your password has been changed. Sign in with your new password.</p>
+          <Link to="/auth/login" className="au-button au-wide">Sign in</Link>
+        </div>
+      )}
 
-        {state === 'invalid' && (
-          <div className="space-y-4">
-            <p className="rounded bg-amber-50 p-3 text-sm text-amber-800">This reset link is invalid or has expired.</p>
-            <p className="text-sm text-gray-600">Links work once and expire after 30 minutes.</p>
-            <Link to="/auth/forgot-password" className="block w-full rounded-md bg-brand-dark px-4 py-2 text-center text-sm font-medium text-white hover:bg-rose-700">
-              Request a new link
-            </Link>
-          </div>
-        )}
+      {state === 'invalid' && (
+        <div className="au-stack">
+          <p className="au-note au-warn">This reset link is invalid or has expired.</p>
+          <p className="au-text">Links work once and expire after 30 minutes.</p>
+          <Link to="/auth/forgot-password" className="au-button au-wide">Request a new link</Link>
+        </div>
+      )}
 
-        {state === 'form' && (
-          <form onSubmit={submit} className="space-y-5">
-            {error && <p role="alert" className="rounded bg-red-50 p-2 text-sm text-red-600">{error}</p>}
-            <div>
-              <label htmlFor="reset-password" className="mb-1 block text-sm font-medium text-gray-700">New password</label>
-              <input
-                id="reset-password"
-                type="password"
-                autoComplete="new-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full rounded-lg border border-gray-300 px-4 py-3 text-sm focus:border-brand-dark focus:outline-none focus:ring-2 focus:ring-brand/50"
-              />
-              {serverErrors.errorFor('newPassword', password) && (
-                <p className="mt-1 text-xs text-red-600">{serverErrors.errorFor('newPassword', password)}</p>
-              )}
-              <ul className="mt-2 space-y-0.5 text-xs">
-                {RULES.map((r) => (
-                  <li key={r.key} className={checks[r.key] ? 'text-emerald-700' : 'text-gray-500'}>
-                    {checks[r.key] ? '✓' : '•'} {r.label}
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <div>
-              <label htmlFor="reset-confirm" className="mb-1 block text-sm font-medium text-gray-700">Confirm new password</label>
-              <input
-                id="reset-confirm"
-                type="password"
-                autoComplete="new-password"
-                value={confirm}
-                onChange={(e) => setConfirm(e.target.value)}
-                className="w-full rounded-lg border border-gray-300 px-4 py-3 text-sm focus:border-brand-dark focus:outline-none focus:ring-2 focus:ring-brand/50"
-              />
-              {mismatch && <p className="mt-1 text-xs text-red-600">Passwords don't match</p>}
-            </div>
-            <Button type="submit" variant="primary" isLoading={saving} disabled={!ready} className="w-full">
-              Set new password
-            </Button>
-          </form>
-        )}
-      </div>
+      {state === 'form' && (
+        <form onSubmit={submit} className="au-stack">
+          {error && <p role="alert" className="au-note au-bad">{error}</p>}
+          <PasswordField
+            label="New password"
+            autoComplete="new-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            error={serverErrors.errorFor('newPassword', password)}
+            help={<PasswordRules password={password} />}
+          />
+          <PasswordField
+            label="Confirm new password"
+            autoComplete="new-password"
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
+            error={mismatch ? "Passwords don't match" : undefined}
+          />
+          <button type="submit" className="au-button au-wide" disabled={!ready}>
+            {saving ? 'Set new password…' : 'Set new password'}
+          </button>
+        </form>
+      )}
     </AuthLayout>
   );
 }
