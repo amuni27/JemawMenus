@@ -1,10 +1,18 @@
 name: Frontend CI
 
+# Pull requests check each branch, merged with its base. Pushes run only on the two shared branches, so a commit isn't checked
+# twice. To check a branch without a pull request, start this workflow by hand.
 on:
   pull_request:
   push:
-    branches: [feature/init, "feature/**"]
+    branches: [develop, feature/init]
   workflow_dispatch:
+
+# A newer commit in a pull request cancels the older run. The newest commit is always checked in full, and pushes and manual
+# runs are never cancelled.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -38,10 +46,15 @@ jobs:
 
   # AGF-S2-28: owner → guest smoke journeys in a real browser against the real backend (demo profile, in-memory data).
   # The backend branch is the same-named one if it exists, else develop (pull requests: the base branch's name).
-  e2e-smoke:
-    name: E2E smoke (Playwright)
+  # The groups are defined in e2e/support/groups.ts; each runs on its own machine with its own backend.
+  e2e-group:
+    name: E2E group (${{ matrix.group }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false # every group reports its own result
+      matrix:
+        group: [super-admin, scrolling, own-backends, other]
     steps:
       - uses: actions/checkout@v4
 
@@ -90,17 +103,33 @@ jobs:
       - name: Run smoke journeys
         env:
           E2E_BACKEND_DIR: backend
+          E2E_GROUP: ${{ matrix.group }}
         run: npm run e2e
 
       - name: Upload report and screenshots
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-report
+          name: e2e-report-${{ matrix.group }}
           path: |
             playwright-report
             test-results
           retention-days: 7
+
+  # The check that GitHub requires before a merge. It always runs, because GitHub accepts a skipped check as passed.
+  e2e-smoke:
+    name: E2E smoke (Playwright)
+    needs: e2e-group
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every group passed
+        env:
+          RESULT: ${{ needs.e2e-group.result }}
+        run: |
+          echo "E2E groups: $RESULT"
+          [ "$RESULT" = "success" ]
 
   secret-scan:
     name: Secret scan (gitleaks, full history)
