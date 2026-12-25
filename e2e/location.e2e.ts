@@ -44,15 +44,14 @@ test.describe.serial("J11 restaurant location: Ethiopia (seeded restaurant)", ()
         await page.goto(`/${BUSINESS_ID}/admin/account`);
         // the account page refreshes the stored session; open the editor once it shows the saved link
         if (saved) await expect(page.getByRole("link", { name: saved })).toBeVisible();
-        const card = page.locator("section, div").filter({ has: page.getByRole("heading", { name: "Business Profile" }) }).last();
-        await card.getByRole("button", { name: "Edit" }).click();
+        await page.getByRole("button", { name: "Edit restaurant details" }).click();
         return page.getByPlaceholder("https://maps.app.goo.gl/…");
     }
 
     test("a saved link gives guests Get Directions instead of the address search", async ({ page, browser }) => {
         await (await editLink(page)).fill(LINK);
-        await page.getByRole("button", { name: "Save Changes" }).click();
-        await expect(page.getByText("Business profile updated")).toBeVisible();
+        await page.getByRole("button", { name: "Save changes" }).click();
+        await expect(page.getByText("Restaurant details updated")).toBeVisible();
         await expect(page.getByRole("link", { name: LINK })).toBeVisible(); // account page row
 
         const guest = await guestPage(browser);
@@ -70,12 +69,12 @@ test.describe.serial("J11 restaurant location: Ethiopia (seeded restaurant)", ()
         await expect(input).toHaveValue(LINK);
         await expect(page.getByRole("button", { name: "Remove link" })).toHaveCount(0);
         await input.fill("");
-        await page.getByRole("button", { name: "Save Changes" }).click();
+        await page.getByRole("button", { name: "Save changes" }).click();
         await expect(page.getByText(/need a Google Maps link/)).toBeVisible();
 
         await input.fill("https://goo.gl/maps/J11Replaced");
-        await page.getByRole("button", { name: "Save Changes" }).click();
-        await expect(page.getByText("Business profile updated")).toBeVisible();
+        await page.getByRole("button", { name: "Save changes" }).click();
+        await expect(page.getByText("Restaurant details updated")).toBeVisible();
         await expect(page.getByRole("link", { name: "https://goo.gl/maps/J11Replaced" })).toBeVisible();
     });
 });
@@ -138,12 +137,11 @@ test.describe("J11 registration by country", () => {
         const businessId = new URL(page.url()).pathname.split("/")[1];
 
         await page.goto(`/${businessId}/admin/account`);
-        await expect(page.getByText("United States")).toBeVisible();
-        const card = page.locator("section, div").filter({ has: page.getByRole("heading", { name: "Business Profile" }) }).last();
-        await card.getByRole("button", { name: "Edit" }).click();
+        await expect(page.getByText("United States", { exact: true })).toBeVisible();
+        await page.getByRole("button", { name: "Edit restaurant details" }).click();
         await page.getByPlaceholder("https://maps.app.goo.gl/…").fill(LINK);
-        await page.getByRole("button", { name: "Save Changes" }).click();
-        await expect(page.getByText("Business profile updated")).toBeVisible();
+        await page.getByRole("button", { name: "Save changes" }).click();
+        await expect(page.getByText("Restaurant details updated")).toBeVisible();
 
         const guest = await guestPage(browser);
         await guest.goto(`/${businessId}/menu`);
@@ -151,10 +149,10 @@ test.describe("J11 registration by country", () => {
         await expect(info.getByRole("link", { name: "Get Directions" })).toHaveAttribute("href", LINK);
         await expect(info.getByText("350 5th Ave, New York, NY")).toBeVisible();
 
-        await card.getByRole("button", { name: "Edit" }).click();
+        await page.getByRole("button", { name: "Edit restaurant details" }).click();
         await page.getByRole("button", { name: "Remove link" }).click();
-        await page.getByRole("button", { name: "Save Changes" }).click();
-        await expect(page.getByText("Business profile updated").last()).toBeVisible();
+        await page.getByRole("button", { name: "Save changes" }).click();
+        await expect(page.getByText("Restaurant details updated").last()).toBeVisible();
 
         await guest.reload();
         await expect(info.getByRole("link", { name: /350 5th Ave/ })).toHaveAttribute("href", /google\.com\/maps\/search/);

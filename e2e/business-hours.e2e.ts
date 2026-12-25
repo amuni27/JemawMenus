@@ -93,8 +93,7 @@ async function openSettings(page: Page, owner: Owner) {
     await editHours(page);
 }
 async function editHours(page: Page) {
-    const card = page.locator("section, div").filter({ has: page.getByRole("heading", { name: "Business Hours", exact: true }) }).last();
-    await card.getByRole("button", { name: "Edit" }).click();
+    await page.getByRole("button", { name: "Edit business hours" }).click();
 }
 
 test.describe.serial("J38 business hours past midnight", () => {
@@ -153,13 +152,13 @@ test.describe.serial("J38 business hours past midnight", () => {
 
         await opens(page, "Friday").fill("18:00");
         await closes(page, "Friday").fill("11:00");
-        await page.getByRole("button", { name: "Save Hours" }).click();
+        await page.getByRole("button", { name: "Save hours" }).click();
         await expect(page.getByText("Friday's hours end at 11:00 on Saturday, after Saturday opens at 10:00.")).toBeVisible();
         await expect(closes(page, "Friday")).toBeFocused();
         expect(await storedHours(request, owner)).toEqual({ FRIDAY: ["08:00", "22:00"], SATURDAY: ["10:00", "22:00"] });
 
         await closes(page, "Friday").fill("02:00");
-        await page.getByRole("button", { name: "Save Hours" }).click();
+        await page.getByRole("button", { name: "Save hours" }).click();
         await expect(page.getByText("Business hours updated")).toBeVisible();
         expect(await storedHours(request, owner)).toEqual({ FRIDAY: ["18:00", "02:00"], SATURDAY: ["10:00", "22:00"] });
 
@@ -177,13 +176,13 @@ test.describe.serial("J38 business hours past midnight", () => {
         await context.setOffline(true);
         await editHours(page);
         await expect(page.getByText("We couldn't load your current hours. Try again.")).toBeVisible();
-        await expect(page.getByRole("button", { name: "Save Hours" })).toBeDisabled();
+        await expect(page.getByRole("button", { name: "Save hours" })).toBeDisabled();
         await expect(page.getByRole("checkbox")).toHaveCount(0);
 
         await context.setOffline(false);
         await page.getByRole("button", { name: "Try again" }).click();
         await expect(closes(page, "Friday")).toHaveValue("02:00");
-        await expect(page.getByRole("button", { name: "Save Hours" })).toBeEnabled();
+        await expect(page.getByRole("button", { name: "Save hours" })).toBeEnabled();
         expect(await storedHours(request, owner)).toEqual({ FRIDAY: ["18:00", "02:00"] });
     });
 
@@ -198,10 +197,25 @@ test.describe.serial("J38 business hours past midnight", () => {
         const box = (await closes(page, "Friday").boundingBox())!;
         expect(box.x + box.width).toBeLessThanOrEqual(PHONE.width);
         expect(await noHorizontalScroll(page)).toBe(true);
-        const dialog = page.locator("div.fixed.inset-0 > div").filter({ has: page.getByText("Edit Business Hours") });
-        expect(await dialog.evaluate((d) => d.scrollWidth <= d.clientWidth)).toBe(true);
+        const dialog = page.getByRole("dialog", { name: "Edit business hours" });
+        expect(await dialog.locator(".st-body").evaluate((d) => d.scrollWidth <= d.clientWidth)).toBe(true);
         expect((await (await settledAxe(page)).include("fieldset").analyze()).violations.map((v) => v.id)).toEqual([]);
         await page.screenshot({ path: "test-results/j38-settings-375.png" });
+    });
+
+    // AGF-S2-58: here because this owner can get a new password without another registration
+    test("the owner changes the password in settings and signs in with the new one", async ({ page, request }) => {
+        await openSettings(page, owner);
+        await page.getByRole("button", { name: "Cancel" }).click();
+        await page.getByRole("button", { name: "Change password" }).click();
+        const next = `${randomSecret(16)}Bb2!`;
+        await page.getByLabel("Current password").fill(owner.password);
+        await page.getByLabel("New password", { exact: true }).fill(next);
+        await page.getByLabel("Confirm new password").fill(next);
+        await page.getByRole("dialog").getByRole("button", { name: "Change password" }).click();
+        await expect(page.getByText("Password changed")).toBeVisible();
+        expect((await request.post("/api/auth/login", { data: { email: owner.email, password: owner.password } })).ok()).toBe(false);
+        owner = await login(request, owner.email, next);
     });
 });
 

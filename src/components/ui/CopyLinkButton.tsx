@@ -1,7 +1,10 @@
+import type { ReactNode } from "react";
 import { useToast } from "./ToastContext";
 
 // Copies a link to the clipboard with success / failure feedback (AGF-S2-10)
-export default function CopyLinkButton({ url, successMessage = "Link copied" }: { url: string; successMessage?: string }) {
+type Props = { url: string; successMessage?: string; className: string; icon?: ReactNode };
+
+export default function CopyLinkButton({ url, successMessage = "Link copied", className, icon }: Props) {
     const toast = useToast();
 
     const copy = async () => {
@@ -18,9 +21,9 @@ export default function CopyLinkButton({ url, successMessage = "Link copied" }: 
         <button
             type="button"
             onClick={copy}
-            className="shrink-0 whitespace-nowrap rounded-lg border border-gray-200 px-2 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50"
+            className={className}
         >
-            Copy link
+            {icon}Copy link
         </button>
     );
 }

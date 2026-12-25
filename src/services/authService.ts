@@ -1,6 +1,7 @@
 // src/services/authService.ts
 import apiAuth from './apiAuth.ts';
 import { postRequest } from './apiService';
+import type { ApiDayHours } from '../utils/businessHours';
 
 export type Role = 'OWNER' | 'ADMIN' | 'STAFF';
 
@@ -31,6 +32,8 @@ export interface BusinessDTO {
     /** AGF-S2-02 */
     currency?: string;
     open24_7?: boolean;
+    /** AGF-S2-58: the week as in `utils/businessHours`; missing in sessions saved before it was read */
+    businessHours?: ApiDayHours[] | null;
     logoUrl?: string;
     /** AGF-S2-12 */
     locationUrl?: string | null;

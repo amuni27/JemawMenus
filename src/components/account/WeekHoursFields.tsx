@@ -8,21 +8,17 @@ type Props = {
     attempt: number;
     /** A backend error for an API field, e.g. "businessHours[4].endTime" */
     serverError?: (field: string) => string | undefined;
-    /** Registration has its own look (AGF-S2-48, auth.css); the account page keeps this one. */
+    /** Registration has its own look (AGF-S2-48, auth.css); the settings window has settings.css (AGF-S2-58). */
     registration?: boolean;
 };
 
 const ACCOUNT = {
-    list: "min-w-0 space-y-3", error: "text-sm text-red-600", hint: "text-sm text-gray-500", day: undefined,
-    line: "flex flex-wrap items-center gap-x-3 gap-y-1", name: "flex w-32 items-center gap-2 text-sm font-medium text-gray-700",
-    box: "h-4 w-4 rounded border-gray-300 accent-brand", times: "flex items-center gap-2", to: "text-xs text-gray-500",
-    time: "min-w-0 rounded-lg border border-gray-300 px-2 py-1 text-sm disabled:opacity-40 aria-[invalid=true]:border-red-600",
-    dayError: "mt-1 text-xs text-red-600", dayHint: "mt-1 text-xs text-gray-500", copy: "mt-1 text-xs font-medium text-brand-dark hover:underline",
-    copied: "text-xs text-gray-500",
+    list: "st-week", error: "mf-error", hint: "mf-help", day: "st-day", line: "st-line", name: "st-check", box: "", times: "st-times", to: "",
+    time: "", dayError: "mf-error", dayHint: "mf-help", copy: "st-link st-copy", copied: "mf-help", closed: "st-closed",
 };
 const REGISTRATION: Record<keyof typeof ACCOUNT, string> = {
     list: "au-week", error: "au-error", hint: "au-help", day: "au-day", line: "au-line", name: "au-check", box: "", times: "au-times", to: "",
-    time: "au-time", dayError: "au-error", dayHint: "au-help", copy: "au-copy", copied: "au-help",
+    time: "au-time", dayError: "au-error", dayHint: "au-help", copy: "au-copy", copied: "au-help", closed: "au-closed",
 };
 
 /** AGF-S2-39: the seven days of business hours, shared by registration and account settings. */
@@ -83,8 +79,8 @@ export default function WeekHoursFields({ week, onChange, attempt, serverError, 
                                 />
                                 {name}
                             </label>
-                            {registration && !enabled && <span className="au-closed">Closed</span>}
-                            <span className={look.times} hidden={registration && !enabled}>
+                            {!enabled && <span className={look.closed}>Closed</span>}
+                            <span className={look.times} hidden={!enabled}>
                                 <input
                                     type="time"
                                     aria-label={`${name} opening time`}
@@ -123,8 +119,8 @@ export default function WeekHoursFields({ week, onChange, attempt, serverError, 
                                 }}
                                 className={look.copy}
                             >
-                                {registration ? "Copy to all" : "Copy these hours to all open days"}
-                                <span className="sr-only">{registration && " open days"} ({name} {start}–{end})</span>
+                                Copy to all
+                                <span className="sr-only"> open days ({name} {start}–{end})</span>
                             </button>
                         )}
                     </div>
