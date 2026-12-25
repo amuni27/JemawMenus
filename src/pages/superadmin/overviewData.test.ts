@@ -60,7 +60,7 @@ describe("ad deliveries per day", () => {
 
 describe("needs attention", () => {
     const gate = (market: "ET" | "US", publishedWithoutPlan: number) => ({ market, counts: { publishedWithoutPlan } }) as PublishGateSummary;
-    const calm = { exceptions: { unresolved: 0, open: 0, escalated: 0, autoHandling: 0, overdue: 0 }, requests: { waiting: 0, oldest: null }, trials: { pending: 0, needsAttention: 0, items: [] }, gate: [gate("ET", 0), gate("US", 0)] };
+    const calm = { exceptions: { unresolved: 0, open: 0, escalated: 0, autoHandling: 0, overdue: 0 }, requests: { waiting: 0, oldest: null }, trials: { pending: 0, needsAttention: 0, items: [] }, gate: [gate("ET", 0), gate("US", 0)], endDates: 0 };
     it("is empty when nothing applies, and for what isn't loaded", () => {
         expect(attention(calm, now)).toEqual([]);
         expect(attention({}, now)).toEqual([]);
@@ -68,13 +68,14 @@ describe("needs attention", () => {
     it("lists what applies, most urgent first, with where to go", () => {
         const items = attention({
             exceptions: { unresolved: 4, open: 2, escalated: 1, autoHandling: 1, overdue: 1 }, requests: { waiting: 3, oldest: new Date(2026, 11, 19, 9).toISOString() },
-            trials: { pending: 2, needsAttention: 1, items: [] }, gate: [gate("ET", 4), gate("US", 1)],
+            trials: { pending: 2, needsAttention: 1, items: [] }, gate: [gate("ET", 4), gate("US", 1)], endDates: 9,
         }, now);
         expect(items.map((i) => [i.label, i.title, i.text, i.to])).toEqual([
             ["Overdue", "1 exception is overdue", "4 unresolved: 2 open, 1 escalated, 1 handled automatically", "exceptions"],
             ["Waiting", "3 plan requests are waiting", "The oldest is 6 days old", "plan-requests"],
             ["Retrying", "1 trial couldn't be started", "Agafari keeps retrying every day", "monetization"],
             ["Review", "5 restaurants have published menus without a plan", "4 in Ethiopia, 1 in the United States. The menus stay published", "publishing-gate"],
+            ["Review", "9 manual subscriptions have a past or missing end date", "Check them before period-end processing is switched on", "subscriptions?list=end-dates"],
         ]);
     });
     it("uses the singular, and says when exceptions are unresolved but not overdue", () => {

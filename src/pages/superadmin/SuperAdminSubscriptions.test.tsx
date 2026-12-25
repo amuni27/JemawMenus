@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render as mount, screen, waitFor, within } from "@testing-library/react";
+import type { ReactElement } from "react";
+import { MemoryRouter, useLocation } from "react-router-dom";
 
 // AGF E4-M3 (AC11): the Super Admin lists restaurants, opens one, sees its current subscription, history and computed
 // entitlements, records a manual subscription (no payment verified) for an enabled plan and ends it, each as a separate
@@ -20,13 +22,18 @@ const recordSubscription = vi.fn();
 const endSubscription = vi.fn();
 const setTransitionDate = vi.fn();
 const clearTransitionDate = vi.fn();
+const periodEndReport = vi.fn();
 vi.mock("../../api/adminApi", async (orig) => ({
     ...(await orig<typeof import("../../api/adminApi")>()),
     adminApi: { plans, monetizationConfig, businesses, businessSubscription, subscriptionHistory, recordSubscription, endSubscription,
-        fulfilPlanRequest, declinePlanRequest, startTrial, extendTrial, convertTrial, setTransitionDate, clearTransitionDate },
+        fulfilPlanRequest, declinePlanRequest, startTrial, extendTrial, convertTrial, setTransitionDate, clearTransitionDate, periodEndReport },
 }));
 
 const { default: SuperAdminSubscriptions } = await import("./SuperAdminSubscriptions.tsx");
+
+// AGF-S2-52: the open restaurant and the chosen list are in the address
+const Where = () => <output data-testid="where">{useLocation().search}</output>;
+const render = (page: ReactElement, at = "/super-admin/subscriptions") => mount(<MemoryRouter initialEntries={[at]}>{page}<Where /></MemoryRouter>);
 
 const plan = (code: string, enabled: boolean) => ({ code, model: code, setting: code === "MODEL_1" ? "SETTING_1" : "SETTING_2",
     adSource: "NONE", paid: true, enabledByCurrentConfiguration: enabled });
@@ -40,7 +47,8 @@ const view = (current: unknown, monetizationActive = false) => ({
     data: { businessId: "b1", businessName: "Cafe One", ...(current ? { current } : {}), entitlements: inactive, monetizationActive } });
 
 beforeEach(() => {
-    for (const fn of [plans, monetizationConfig, businesses, businessSubscription, subscriptionHistory, recordSubscription, endSubscription]) fn.mockReset();
+    for (const fn of [plans, monetizationConfig, businesses, businessSubscription, subscriptionHistory, recordSubscription, endSubscription, periodEndReport]) fn.mockReset();
+    periodEndReport.mockResolvedValue({ data: { items: [], page: 0, size: 20, total: 0 } });
     plans.mockResolvedValue({ data: [plan("MODEL_1", false), plan("MODEL_2", true), plan("MODEL_3", false), plan("MODEL_4", true)] });
     monetizationConfig.mockResolvedValue({ data: { configured: true, version: 2, setting: "SETTING_2", models: ["MODEL_2", "MODEL_4"] } });
     businesses.mockResolvedValue({ data: { items: [
@@ -65,9 +73,9 @@ describe("Super Admin subscriptions", () => {
     it("lists restaurants with their subscription status and searches by name", async () => {
         render(<SuperAdminSubscriptions />);
         const table = await screen.findByRole("table", { name: "Restaurants" });
-        expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Restaurant", "Address", "Subscription", "Actions"]);
+        expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Restaurant", "Address", "Registered", "Subscription", "Actions"]);
         expect(within(table).getAllByRole("row")[1].textContent).toContain("No subscription");
-        expect(within(table).getAllByRole("row")[2].textContent).toContain("ACTIVE · Model 2");
+        expect(within(table).getAllByRole("row")[2].textContent).toContain("Model 2 Active");
         expect(businesses).toHaveBeenCalledWith("", 0, 20);
         fireEvent.change(screen.getByLabelText("Search restaurants"), { target: { value: "bar" } });
         fireEvent.click(screen.getByRole("button", { name: "Search" }));
@@ -117,7 +125,7 @@ describe("Super Admin subscriptions", () => {
         fireEvent.click(within(dialog).getByRole("button", { name: "End subscription" }));
         await waitFor(() => expect(endSubscription).toHaveBeenCalledWith("b1", 3));
         const history = await screen.findByRole("table", { name: "Subscription history" });
-        expect(within(history).getAllByRole("row")[1].textContent).toContain("EXPIRED");
+        expect(within(history).getAllByRole("row")[1].textContent).toContain("Expired");
     });
 
     it("flags a subscription outside the current configuration and shows the history with configuration versions", async () => {
@@ -126,9 +134,7 @@ describe("Super Admin subscriptions", () => {
         const detail = await openCafe();
         expect(detail.textContent).toContain("Outside current configuration");
         expect(detail.textContent).not.toContain("Monetization is inactive");
-        const region = screen.getByRole("region", { name: "Subscription history (scrolls sideways)" });
-        expect(region.getAttribute("tabindex")).toBe("0");
-        const table = within(region).getByRole("table", { name: "Subscription history" });
+        const table = within(detail).getByRole("table", { name: "Subscription history" });
         expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Plan", "Status", "Configuration", "Recorded", "Ended", "Source"]);
         expect(within(table).getAllByRole("row")[2].textContent).toContain("Version 1");
     });
@@ -295,6 +301,77 @@ describe("Super Admin subscriptions", () => {
             expect(table.textContent).toContain("Grandfathered");
             fireEvent.click(screen.getByRole("checkbox", { name: "Grandfathered only" }));
             await waitFor(() => expect(businesses).toHaveBeenCalledWith("", 0, 20, true));
+        });
+    });
+
+    describe("lists and details (AGF-S2-52)", () => {
+        const many = (from: number, n: number) => Array.from({ length: n }, (_, k) => ({ id: `r${from + k}`, name: `Place ${from + k}`, slug: "p", createdAt: "2026-10-01T10:00:00Z", subscriptionStatus: null, planCode: null }));
+        const end = (n: number, periodEnd: string | null) => ({ subscriptionId: `s${n}`, businessId: `b${n}`, businessName: `Late ${n}`, planCode: "MODEL_3", status: "ACTIVE", periodEnd, reason: periodEnd ? "PAST" : "MISSING", openEnded: !periodEnd, rowVersion: 0 });
+
+        it("shows every restaurant, 20 at a time, and starts again at the first page for a search", async () => {
+            businesses.mockImplementation((_q: string, page: number) => Promise.resolve({ data: { items: many(page * 20, page === 2 ? 8 : 20), page, size: 20, total: 48 } }));
+            render(<SuperAdminSubscriptions />);
+            expect(await screen.findByText("1–20 of 48")).toBeTruthy();
+            expect((screen.getByRole("button", { name: "Previous" }) as HTMLButtonElement).disabled).toBe(true);
+            fireEvent.click(screen.getByRole("button", { name: "Next" }));
+            await screen.findByText("21–40 of 48");
+            fireEvent.click(screen.getByRole("button", { name: "Next" }));
+            await screen.findByText("41–48 of 48");
+            expect(screen.getByText("Place 47")).toBeTruthy();
+            expect((screen.getByRole("button", { name: "Next" }) as HTMLButtonElement).disabled).toBe(true);
+            fireEvent.click(screen.getByRole("button", { name: "Search" }));
+            await screen.findByText("1–20 of 48");
+        });
+
+        it("keeps the open restaurant in the address, focuses its details and returns the focus when closed", async () => {
+            const detail = await openCafe();
+            expect(screen.getByTestId("where").textContent).toBe("?open=b1");
+            expect(document.activeElement?.textContent).toBe("Cafe One");
+            fireEvent.click(within(detail).getByRole("button", { name: "Close Cafe One" }));
+            await waitFor(() => expect(screen.queryByRole("region", { name: "Cafe One subscription" })).toBeNull());
+            expect(screen.getByTestId("where").textContent).toBe("");
+            expect(document.activeElement?.getAttribute("aria-label")).toBe("Open Cafe One");
+        });
+
+        it("opens a restaurant from its address alone", async () => {
+            render(<SuperAdminSubscriptions />, "/super-admin/subscriptions?open=b1");
+            expect(await screen.findByRole("region", { name: "Cafe One subscription" })).toBeTruthy();
+        });
+
+        it("lists manual subscriptions with a past or missing end date and opens one", async () => {
+            periodEndReport.mockResolvedValue({ data: { items: [end(1, null), end(2, "2026-12-12T10:00:00Z")], page: 0, size: 20, total: 2 } });
+            render(<SuperAdminSubscriptions />);
+            fireEvent.click(await screen.findByRole("button", { name: "End dates to review (2)" }));
+            expect(screen.getByTestId("where").textContent).toBe("?list=end-dates");
+            const rows = within(screen.getByRole("table", { name: "End dates to review" })).getAllByRole("row").map((r) => r.textContent);
+            expect(rows[1]).toContain("Late 1Model 3Missing");
+            expect(rows[2]).toMatch(/Late 2Model 3Dec 12, 2026.*Past/);
+            fireEvent.click(screen.getByRole("button", { name: "Open Late 1" }));
+            expect(screen.getByTestId("where").textContent).toBe("?list=end-dates&open=b1");
+            expect(await screen.findByRole("region", { name: "Cafe One subscription" })).toBeTruthy(); // the server's name wins
+        });
+
+        it("says so when no end date needs a review", async () => {
+            render(<SuperAdminSubscriptions />, "/super-admin/subscriptions?list=end-dates");
+            expect(await screen.findByText("No end dates to review.")).toBeTruthy();
+        });
+
+        it("a failed list says what failed, shows no count and can be tried again", async () => {
+            businesses.mockRejectedValueOnce(new Error("down"));
+            periodEndReport.mockRejectedValueOnce(new Error("down"));
+            render(<SuperAdminSubscriptions />);
+            expect((await screen.findByRole("alert")).textContent).toContain("Couldn't load the restaurants.");
+            expect(screen.getByRole("button", { name: "End dates to review" })).toBeTruthy();
+            fireEvent.click(screen.getByRole("button", { name: /Try again/ }));
+            expect(await screen.findByRole("table", { name: "Restaurants" })).toBeTruthy();
+        });
+
+        it("a restaurant that can't be loaded can be tried again", async () => {
+            businessSubscription.mockRejectedValueOnce(new Error("down"));
+            render(<SuperAdminSubscriptions />, "/super-admin/subscriptions?open=b1");
+            expect((await screen.findByRole("alert")).textContent).toContain("Couldn't load the subscription.");
+            fireEvent.click(screen.getByRole("button", { name: /Try again/ }));
+            expect(await screen.findByRole("region", { name: "Cafe One subscription" })).toBeTruthy();
         });
     });
 });

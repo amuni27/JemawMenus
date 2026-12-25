@@ -1,82 +1,67 @@
 import { useCallback, useEffect, useState } from 'react';
-import { adminApi, type PlanRequestPage } from '../../api/adminApi';
+import { TriangleAlert } from 'lucide-react';
+import { adminApi, type PlanRequest } from '../../api/adminApi';
 import { errorMessage } from '../../utils/errorMessage';
+import { dateTime, modelName } from './adminFormat';
+import { AdminTable, Empty, Failed, PageHead, Pager, Pill, Tabs, Waiting } from './AdminParts';
+import { daysOld, plural } from './overviewData';
 import PlanRequestActions from './PlanRequestActions';
+import { PAGE_SIZE, useAdminList } from './useAdminList';
 
-// AGF E4-M4: pending owner plan requests. Fulfil records the manual subscription (no payment verified); Decline ends the
-// request. Requests whose plan the current configuration no longer enables are flagged and can only be declined.
+// AGF E4-M4: owner plan requests. Fulfil records the manual subscription (no payment verified); Decline ends the request.
+// Requests whose plan the current configuration no longer enables are flagged and can only be declined.
+// AGF-S2-52: a tab per status, how long a request has waited, and page buttons.
 
-const SIZE = 20;
-const model = (code: string) => `Model ${code.slice(-1)}`;
+type Status = PlanRequest['status'];
+const STATUSES: { id: Status; name: string; none: string }[] = [
+  { id: 'PENDING', name: 'Waiting', none: 'No pending plan requests.' }, { id: 'FULFILLED', name: 'Fulfilled', none: 'No fulfilled plan requests.' },
+  { id: 'DECLINED', name: 'Declined', none: 'No declined plan requests.' }, { id: 'WITHDRAWN', name: 'Withdrawn', none: 'No withdrawn plan requests.' },
+];
 
 export default function SuperAdminPlanRequests() {
-  const [data, setData] = useState<PlanRequestPage | null>(null);
-  const [configVersion, setConfigVersion] = useState(0);
+  const [status, setStatus] = useState<Status>('PENDING');
+  const [counts, setCounts] = useState<Partial<Record<Status, number>>>({}); // a count that couldn't be loaded is left out
   const [error, setError] = useState('');
 
-  const fetchAll = () => Promise.all([adminApi.planRequests('PENDING', 0, SIZE), adminApi.monetizationConfig()]);
-  const load = useCallback(async () => {
-    const [list, config] = await fetchAll();
-    setData(list.data);
-    setConfigVersion(config.data.version ?? 0);
-  }, []);
-
-  useEffect(() => {
-    let alive = true;
-    fetchAll().then(([list, config]) => {
-      if (!alive) return;
-      setData(list.data);
-      setConfigVersion(config.data.version ?? 0);
-    }, (err) => alive && setError(errorMessage(err, "Couldn't load the plan requests.")));
-    return () => { alive = false; };
-  }, []);
-
-  const done = (failure?: unknown) => {
-    setError(failure ? errorMessage(failure, "Couldn't save the change.") : '');
-    load().catch(() => undefined);
-  };
+  const count = useCallback(() => Promise.allSettled(STATUSES.map((s) => adminApi.planRequests(s.id, 0, 1)))
+    .then((all) => setCounts(Object.fromEntries(all.flatMap((r, k) => (r.status === 'fulfilled' ? [[STATUSES[k].id, r.value.data.total]] : []))))), []);
+  useEffect(() => { void count(); }, [count]);
 
   return (
-    <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-      <h1 className="text-xl font-bold text-gray-900">Plan requests</h1>
-      <p className="mt-1 text-sm text-gray-600">Owner requests. Fulfilling records a manual subscription: no payment is taken or verified.</p>
-      {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
-      {!error && !data && <p className="mt-3 text-sm text-gray-500">Loading…</p>}
-      {data && data.items.length === 0 && <p className="mt-3 text-sm text-gray-600">No pending plan requests.</p>}
-      {data && data.items.length > 0 && (
-        <div role="region" aria-label="Plan requests (scrolls sideways)" tabIndex={0}
-             className="mt-4 overflow-x-auto rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-900">
-          <table aria-label="Plan requests" className="min-w-full text-left text-sm">
-            <thead>
-              <tr className="border-b text-gray-600">
-                <th scope="col" className="py-2 pr-4 font-semibold">Restaurant</th>
-                <th scope="col" className="py-2 pr-4 font-semibold">Plan</th>
-                <th scope="col" className="py-2 pr-4 font-semibold">Requested</th>
-                <th scope="col" className="py-2 pr-4 font-semibold">Requested by</th>
-                <th scope="col" className="py-2 pr-4 font-semibold"><span className="sr-only">Actions</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.items.map((r) => (
-                <tr key={r.id} className="border-b last:border-0 align-top">
-                  <td className="py-2 pr-4">{r.businessName}</td>
-                  <td className="py-2 pr-4 whitespace-nowrap">
-                    {model(r.planCode)}
-                    {r.outsideCurrentConfiguration && (
-                      <span className="ml-2 rounded bg-gray-200 px-2 py-0.5 text-xs font-medium text-gray-900">Outside current configuration</span>
-                    )}
-                  </td>
-                  <td className="py-2 pr-4 whitespace-nowrap">{new Date(r.requestedAt).toLocaleString()}</td>
-                  <td className="py-2 pr-4">{r.requestedBy}</td>
-                  <td className="py-2 pr-4">
-                    <PlanRequestActions request={r} restaurant={r.businessName ?? ''} configVersion={configVersion} onDone={done} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </section>
+    <div className="sa-stack">
+      <PageHead title="Plan requests" lead="Owner requests. Fulfilling records a manual subscription: no payment is taken or verified." />
+      <Tabs label="Status" tabs={STATUSES.map((s) => ({ ...s, count: counts[s.id] }))} on={status} onChoose={(id) => { setError(''); setStatus(id as Status); }} />
+      {error && <p role="alert" className="sa-note"><TriangleAlert aria-hidden="true" />{error}</p>}
+      <section className="sa-card" aria-label={`${STATUSES.find((s) => s.id === status)!.name} requests`}>
+        <Requests key={status} status={status} onSettled={(failure) => { setError(failure ? errorMessage(failure, "Couldn't save the change.") : ''); void count(); }} />
+      </section>
+    </div>
+  );
+}
+
+const load = (status: Status) => async (page: number) => {
+  const [list, config] = await Promise.all([adminApi.planRequests(status, page, PAGE_SIZE), status === 'PENDING' ? adminApi.monetizationConfig() : null]);
+  return { data: { ...list.data, configVersion: config?.data.version ?? 0 } };
+};
+
+function Requests({ status, onSettled }: { status: Status; onSettled: (failure?: unknown) => void }) {
+  const { data, error, page, go, reload, retry } = useAdminList(load(status));
+  const { name, none } = STATUSES.find((s) => s.id === status)!;
+  if (error) return <Failed text={errorMessage(error, "Couldn't load the plan requests.")} onRetry={retry} />;
+  if (!data) return <Waiting />;
+  if (data.items.length === 0) return <Empty>{none}</Empty>;
+  const pager = <Pager page={page} size={PAGE_SIZE} total={data.total} onGo={go} />;
+  if (status !== 'PENDING') {
+    return <><AdminTable label={`${name} plan requests`} cols={['Restaurant', 'Plan', 'Requested', name]} rows={data.items.map((r) => ({ id: r.id, cells: [r.businessName, modelName(r.planCode), dateTime(r.requestedAt), dateTime(r.resolvedAt)] }))} />{pager}</>;
+  }
+  const waited = (r: PlanRequest) => { const n = daysOld(r.requestedAt); return n ? plural(n, 'day', 'days') : 'Since today'; };
+  return (
+    <>
+      <AdminTable label="Plan requests" look="wide" cols={['Restaurant', 'Plan', 'Waiting for', 'Requested', 'Requested by', '']} rows={data.items.map((r) => ({ id: r.id, cells: [
+        r.businessName, <>{modelName(r.planCode)} {r.outsideCurrentConfiguration && <Pill tone="none">Outside current configuration</Pill>}</>, <b>{waited(r)}</b>, dateTime(r.requestedAt), r.requestedBy,
+        <PlanRequestActions request={r} restaurant={r.businessName ?? ''} configVersion={data.configVersion} onDone={(failure) => { onSettled(failure); reload(); }} />] }))} />
+      {data.items.some((r) => r.outsideCurrentConfiguration) && <p className="sa-xs sa-gap">A request for a plan outside the current configuration can only be declined.</p>}
+      {pager}
+    </>
   );
 }

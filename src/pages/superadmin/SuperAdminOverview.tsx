@@ -6,22 +6,19 @@ import type { RestaurantAd } from '../../api/restaurantAdsApi';
 import { Bars, Chart } from './AdminChart';
 import { Card, Empty, Failed, PageHead, Pill, Waiting } from './AdminParts';
 import { attention, configText, dailySeries, daysOld, growth, planBars, planCounts, plural, recentActivity, signOffText, type Requests } from './overviewData';
+import { allRestaurants } from './restaurants';
 
 // AGF-S2-51: the approved "Overview B+". Reads only, from existing APIs. Each source loads and fails by itself; the publishing
 // gate report, the heaviest request, is asked for last.
 
 type Data = { restaurants: AdminBusiness[]; requests: Requests; exceptions: BillingExceptionSummary; trials: TrialIntentOverview; ads: AgafariAd[];
-  deliveries: { name: string; days: AdImpressions['days'][] }; restaurantAds: RestaurantAd[]; activity: AdminAuditItem[]; gate: PublishGateSummary[] };
+  deliveries: { name: string; days: AdImpressions['days'][] }; restaurantAds: RestaurantAd[]; activity: AdminAuditItem[]; endDates: number; gate: PublishGateSummary[] };
 type Key = keyof Data;
 type Sources = { [K in Key]?: { data?: Data[K]; failed?: boolean } };
 
 const PAGE = 100; // the largest page the API allows
 const LOADERS: { [K in Key]: () => Promise<Data[K]> } = {
-  restaurants: async () => {
-    const first = (await adminApi.businesses('', 0, PAGE)).data;
-    const rest = await Promise.all(Array.from({ length: Math.max(0, Math.ceil(first.total / PAGE) - 1) }, (_, k) => adminApi.businesses('', k + 1, PAGE)));
-    return [...new Map([first, ...rest.map((r) => r.data)].flatMap((p) => p.items).map((b) => [b.id, b])).values()];
-  },
+  restaurants: allRestaurants,
   requests: async () => { // newest first, so the oldest is the last one on the last page
     let page = (await adminApi.planRequests('PENDING', 0, PAGE)).data;
     if (page.total > PAGE) page = (await adminApi.planRequests('PENDING', Math.ceil(page.total / PAGE) - 1, PAGE)).data;
@@ -33,6 +30,7 @@ const LOADERS: { [K in Key]: () => Promise<Data[K]> } = {
   deliveries: async () => ({ name: '', days: [] }), // see loadDeliveries: it needs the ads
   restaurantAds: async () => (await adminApi.restaurantAds()).data,
   activity: async () => (await adminApi.auditEvents(0, 50)).data.items,
+  endDates: async () => (await adminApi.periodEndReport(0, 1)).data.total, // AGF-S2-52
   gate: async () => (await Promise.all((['ET', 'US'] as const).map((m) => adminApi.publishGateSummary(m)))).map((r) => r.data),
 };
 const loadDeliveries = async (ads: AgafariAd[]): Promise<Data['deliveries']> => {
@@ -53,7 +51,7 @@ export default function SuperAdminOverview() {
     () => { setS((old) => ({ ...old, [key]: { failed: true } })); return null; }
   ), []);
   const readAds = useCallback(() => read('ads').then((ads) => read('deliveries', () => (ads ? loadDeliveries(ads) : Promise.reject(new Error('no ads'))))), [read]);
-  const readAll = useCallback(() => Promise.all([read('restaurants'), read('requests'), read('exceptions'), read('trials'), read('restaurantAds'), read('activity'), readAds()])
+  const readAll = useCallback(() => Promise.all([read('restaurants'), read('requests'), read('exceptions'), read('trials'), read('restaurantAds'), read('activity'), read('endDates'), readAds()])
     .then(() => read('gate')).then(() => setUpdated(new Date())), [read, readAds]);
   useEffect(() => { void readAll(); }, [readAll]);
 
@@ -81,10 +79,10 @@ export default function SuperAdminOverview() {
 
   const now = new Date();
   const oldest = (r: Requests) => (r.oldest ? daysOld(r.oldest, now) : 0);
-  const checks: [Key, string][] = [['exceptions', 'the exceptions'], ['requests', 'the plan requests'], ['trials', 'the trials'], ['gate', 'the publishing gate']];
+  const checks: [Key, string][] = [['exceptions', 'the exceptions'], ['requests', 'the plan requests'], ['trials', 'the trials'], ['endDates', 'the end dates'], ['gate', 'the publishing gate']];
   const unchecked = checks.filter(([k]) => s[k]?.failed).map(([, name]) => name);
   const checking = checks.some(([k]) => !s[k]);
-  const todo = attention({ exceptions: s.exceptions?.data, requests: s.requests?.data, trials: s.trials?.data, gate: s.gate?.data }, now);
+  const todo = attention({ exceptions: s.exceptions?.data, requests: s.requests?.data, trials: s.trials?.data, gate: s.gate?.data, endDates: s.endDates?.data }, now);
   const count = (list: { status: string }[] | undefined, status: string) => (list ? list.filter((a) => a.status === status).length : '–');
 
   return (
@@ -106,7 +104,7 @@ export default function SuperAdminOverview() {
           {unchecked.length > 0 && <p role="alert" className="sa-note"><TriangleAlert aria-hidden="true" />Couldn't check {unchecked.join(', ')}, so this list may be incomplete.</p>}
           {todo.length > 0 && (
             <ul className="sa-todo">
-              {todo.map((t) => <li key={t.label}><Pill tone={t.tone}>{t.label}</Pill><div><b>{t.title}</b><p>{t.text}</p></div><Link className="sa-link" to={`/super-admin/${t.to}`}>{t.link}</Link></li>)}
+              {todo.map((t) => <li key={t.to}><Pill tone={t.tone}>{t.label}</Pill><div><b>{t.title}</b><p>{t.text}</p></div><Link className="sa-link" to={`/super-admin/${t.to}`}>{t.link}</Link></li>)}
             </ul>
           )}
           {checking ? <p className="sa-mid">{todo.length ? 'Still checking…' : 'Loading…'}</p> : todo.length === 0 && unchecked.length === 0 && <Empty>Nothing needs attention right now.</Empty>}

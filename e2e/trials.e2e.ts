@@ -133,7 +133,7 @@ test.describe("J22 Trials", () => {
         await expect(convert).toContainText("Manual record. No payment is taken or verified.");
         expect(await seriousViolations(admin, '[role="dialog"]')).toEqual([]);
         await convert.getByRole("button", { name: "Convert" }).click();
-        await expect(detail).toContainText("Model 1 · ACTIVE");
+        await expect(detail).toContainText("Model 1 Active");
         await expect(detail).toContainText("Manual record, no payment verified");
         const history = admin.getByRole("table", { name: "Subscription history" });
         await expect(history).toContainText("Trial (automatic), no payment involved");

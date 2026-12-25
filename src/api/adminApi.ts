@@ -74,6 +74,9 @@ export type PlanRequest = { id: string; businessId: string; businessName?: strin
   status: 'PENDING' | 'FULFILLED' | 'DECLINED' | 'WITHDRAWN'; requestedAt: string; requestedBy?: string; resolvedAt?: string;
   subscriptionId?: string; rowVersion: number; outsideCurrentConfiguration: boolean };
 export type PlanRequestPage = { items: PlanRequest[]; page: number; size: number; total: number };
+// AGF-S2-52: current manual subscriptions with a past or missing period end (read-only)
+export type PeriodEndReportPage = { items: { subscriptionId: string; businessId: string; businessName: string | null; planCode: MonetizationModel; status: string;
+  periodEnd: string | null; reason: 'PAST' | 'MISSING'; openEnded: boolean; rowVersion: number }[]; page: number; size: number; total: number };
 export type SubscriptionRecord = { planCode: MonetizationModel; periodEnd?: string; expectedConfigVersion: number };
 
 // AGF FE-4 (backend BE-6): the read-only publishing-gate dry run per market and its sign-off (register §56–§58)
@@ -164,6 +167,7 @@ export const adminApi = {
     adminClient.get<AdminBusinessPage>('/admin/businesses', { params: grandfathered ? { query, page, size, grandfathered } : { query, page, size } }),
   businessSubscription: (businessId: string) => adminClient.get<BusinessSubscriptionView>(`/admin/businesses/${businessId}/subscription`),
   subscriptionHistory: (businessId: string) => adminClient.get<Subscription[]>(`/admin/businesses/${businessId}/subscriptions`),
+  periodEndReport: (page: number, size: number) => adminClient.get<PeriodEndReportPage>('/admin/subscriptions/period-end-report', { params: { page, size } }), // AGF-S2-52
   recordSubscription: (businessId: string, record: SubscriptionRecord) =>
     adminClient.post<Subscription>(`/admin/businesses/${businessId}/subscription`, record),
   endSubscription: (businessId: string, rowVersion: number) =>
