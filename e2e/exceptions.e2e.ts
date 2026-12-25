@@ -35,7 +35,8 @@ test.describe("J35 Super Admin exceptions", () => {
         await link.click();
         await expect(page.getByRole("heading", { level: 1, name: "Exceptions" })).toBeVisible();
         await expect(page.getByText("No exceptions to review.")).toBeVisible();
-        await expect(page.getByRole("list", { name: "Exception counts" })).toContainText("Unresolved 0");
+        await expect(page.getByRole("heading", { name: "Unresolved: 0" })).toBeVisible();
+        await expect(page.getByRole("list", { name: "Exception counts" })).toContainText("Open 0");
         for (const width of [1280, 375]) {
             await page.setViewportSize({ width, height: width === 375 ? 812 : 900 });
             const axe = await (await settledAxe(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();

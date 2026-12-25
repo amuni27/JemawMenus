@@ -29,7 +29,8 @@ test.describe("J34 Super Admin plan prices", () => {
         const cents = String(Date.now() % 100).padStart(2, "0");
         const whole = 10 + (Math.floor(Date.now() / 100) % 80);
         const shown = "$" + whole + "." + cents;
-        const form = page.getByRole("form", { name: "Add a price version" });
+        await page.getByRole("button", { name: "Add a price version" }).click();
+        const form = page.getByRole("dialog", { name: "Add a price version" });
         await form.getByLabel("Plan").selectOption("MODEL_3");
         await form.getByRole("group", { name: "Market" }).getByRole("radio", { name: /^US/ }).check();
         await expect(form.getByText("Currency: USD")).toBeVisible();
@@ -37,7 +38,8 @@ test.describe("J34 Super Admin plan prices", () => {
         await form.getByLabel(/^Amount/).fill(whole + "." + cents);
         await form.getByLabel(/Stripe price ID/).fill("price_e2e_synthetic");
         await form.getByRole("button", { name: "Add version" }).click();
-        await expect(form.getByRole("status")).toHaveText("Version added. Activate it to make it the price in effect.");
+        await expect(form).toHaveCount(0);
+        await expect(page.getByRole("status").filter({ hasText: "Version added." })).toHaveText("Version added. Activate it to make it the price in effect.");
 
         const table = page.getByRole("table", { name: "Price versions" });
         const added = table.getByRole("row").filter({ hasText: shown }).filter({ hasText: "Not active" });
@@ -50,6 +52,7 @@ test.describe("J34 Super Admin plan prices", () => {
         await expect(dialog).toContainText("It doesn't charge anyone or turn on payment.");
         await dialog.getByRole("button", { name: "Activate" }).click();
         await expect(table.getByRole("row").filter({ hasText: shown }).filter({ hasText: "In effect" })).toHaveCount(1);
+        await expect(page.getByRole("table", { name: "Prices in effect, United States (USD)" }).getByRole("row", { name: /^Model 3/ })).toContainText(shown);
 
         // the backend agrees, and owners still get no prices while the market's display is off
         const adminToken = await page.evaluate(() => localStorage.getItem("adminToken"));

@@ -1,6 +1,6 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Inbox, TriangleAlert } from 'lucide-react';
+import { CircleCheck, Inbox, TriangleAlert } from 'lucide-react';
 
 // AGF-S2-51: the parts the redesigned portal pages share (approved design "Overview B+"); styles in admin.css
 
@@ -46,7 +46,7 @@ export function AdminTable({ label, cols, rows, look = '' }: { label: string; co
         <thead role="rowgroup"><tr role="row">{cols.map((c) => <th key={c} role="columnheader" scope="col">{c || <span className="sr-only">Actions</span>}</th>)}</tr></thead>
         <tbody role="rowgroup">
           {rows.map((r) => (
-            <tr key={r.id} role="row" className={r.on ? 'sa-on' : undefined}>
+            <tr key={r.id} data-id={r.id} role="row" className={r.on ? 'sa-on' : undefined}>
               {cols.map((c, k) => <td key={c} role="cell" data-l={c} className={k === 0 ? 'sa-key' : c ? undefined : 'sa-do'}>{k === 0 ? r.cells[k] : <div>{r.cells[k]}</div>}</td>)}
             </tr>
           ))}
@@ -73,5 +73,38 @@ export function Pager({ page, size, total, onGo }: { page: number; size: number;
       <span role="status">{`${page * size + 1}–${Math.min(total, (page + 1) * size)} of ${total.toLocaleString('en-US')}`}</span>
       <button type="button" className="sa-btn" disabled={(page + 1) * size >= total} onClick={() => onGo(page + 1)}>Next</button>
     </div>
+  );
+}
+
+/* AGF-S2-53: messages, form fields and an ad's schedule */
+
+export const Problem = ({ children }: { children: ReactNode }) => <p role="alert" className="sa-note"><TriangleAlert aria-hidden="true" />{children}</p>;
+export const Done = ({ children }: { children: ReactNode }) => <p role="status" className="sa-note sa-done"><CircleCheck aria-hidden="true" />{children}</p>;
+
+type Control = { id: string; 'aria-invalid'?: true; 'aria-describedby'?: string };
+/** A label above its control, with an optional hint and error that screen readers hear with the control */
+export function Field({ label, help, error, children }: { label: string; help?: string; error?: string; children: (control: Control) => ReactNode }) {
+  const id = useId();
+  const described = [help && `${id}h`, error && `${id}e`].filter(Boolean).join(' ');
+  return (
+    <div className="sa-field">
+      <label htmlFor={id}>{label}</label>
+      {children({ id, 'aria-invalid': error ? true : undefined, 'aria-describedby': described || undefined })}
+      {help && <p id={`${id}h`} className="sa-help">{help}</p>}
+      {error && <p id={`${id}e`} role="alert" className="sa-err">{error}</p>}
+    </div>
+  );
+}
+
+/** The times as entered, in the ad's own time zone. Start and end can have different offsets when clocks change in between. */
+export function Schedule({ ad }: { ad: { startLocal: string; startOffset?: string; endLocal?: string; endOffset?: string; scheduleTimeZone: string } }) {
+  const at = (local: string) => local.replace('T', ' ');
+  const differ = ad.endLocal && ad.endOffset !== ad.startOffset;
+  return (
+    <>
+      <p>Starts {at(ad.startLocal)}</p>
+      <p>{ad.endLocal ? `Ends ${at(ad.endLocal)}` : 'No end'}</p>
+      <p className="sa-xs">{ad.scheduleTimeZone}, UTC{ad.startOffset}{differ && ` at the start, UTC${ad.endOffset} at the end`}</p>
+    </>
   );
 }

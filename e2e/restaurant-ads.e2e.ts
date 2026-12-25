@@ -155,13 +155,19 @@ test.describe("J25 restaurant ads", () => {
 
         // The Super Admin suspends A's ad with a reason
         await admin.getByRole("link", { name: "Restaurant ads" }).click();
-        const adminTable = admin.getByRole("table", { name: "Restaurant ads" });
+        const adminTable = admin.getByRole("list", { name: "Restaurant ads" });
         await expect(adminTable).toContainText("House tibs");
         await admin.getByRole("button", { name: "Suspend House tibs" }).click();
         const suspend = admin.getByRole("dialog", { name: "Suspend ad" });
         await suspend.getByLabel("Reason (shown to the restaurant)").fill("Price not as shown");
         await suspend.getByRole("button", { name: "Suspend" }).click();
         await expect(adminTable).toContainText("Price not as shown");
+        for (const width of [1440, 1024, 768, 390, 320]) { // AGF-S2-53
+            await admin.setViewportSize({ width, height: 900 });
+            expect(await admin.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `at ${width}`).toBeLessThanOrEqual(0);
+            expect(await seriousViolations(admin), `at ${width}`).toEqual([]);
+        }
+        await admin.setViewportSize({ width: 1280, height: 900 });
         expect(await seriousViolations(admin)).toEqual([]);
 
         await page.goto(`/${a.businessId}/menu`);

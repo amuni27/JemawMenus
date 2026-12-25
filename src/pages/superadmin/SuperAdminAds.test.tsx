@@ -50,7 +50,8 @@ describe("Super Admin Agafari ads", () => {
         const t = await table();
         expect(t.textContent).toContain("Coffee week");
         expect(t.textContent).toContain("Active");
-        expect(t.textContent).toContain("2026-11-01 01:30 (America/Chicago, UTC-06:00)");
+        expect(t.textContent).toContain("Starts 2026-11-01 01:30");
+        expect(t.textContent).toContain("America/Chicago, UTC-06:00");
         expect(t.textContent).toContain("Served impressions");
         expect(t.textContent).toContain("42");
         expect(screen.getByText("Counted when the ad is delivered with a menu; this doesn't confirm the ad was seen on screen.")).toBeTruthy();
@@ -154,5 +155,25 @@ describe("Super Admin Agafari ads", () => {
         expect((await table()).textContent).toContain("Coffee week"); // the list still works
         fireEvent.click(within(r).getByRole("button", { name: /Try again/ }));
         await waitFor(() => expect(r.textContent).toContain("No deliveries yet."));
+    });
+
+    it("shows a refused save in the open dialog and keeps what was typed (AGF-S2-53)", async () => {
+        updateAd.mockRejectedValueOnce(new Error("down"));
+        render(<SuperAdminAds />);
+        await table();
+        fireEvent.click(screen.getByRole("button", { name: "Edit Coffee week" }));
+        const dialog = screen.getByRole("dialog", { name: "Edit ad" });
+        fireEvent.change(within(dialog).getByLabelText("Title"), { target: { value: "Tea week" } });
+        fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+        expect((await within(dialog).findByRole("alert")).textContent).toContain("Couldn't save the ad.");
+        expect((within(dialog).getByLabelText("Title") as HTMLInputElement).value).toBe("Tea week");
+    });
+
+    it("lets a failed list be tried again (AGF-S2-53)", async () => {
+        ads.mockRejectedValueOnce(new Error("down"));
+        render(<SuperAdminAds />);
+        expect((await screen.findByRole("alert")).textContent).toContain("Couldn't load the ads.");
+        fireEvent.click(screen.getByRole("button", { name: /Try again/ }));
+        expect((await table()).textContent).toContain("Coffee week");
     });
 });

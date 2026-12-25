@@ -26,7 +26,8 @@ beforeEach(() => {
 });
 afterEach(() => cleanup());
 
-const form = () => screen.getByRole("form", { name: "Add a price version" });
+const form = () => screen.getByRole("dialog", { name: "Add a price version" });
+const openForm = async () => { fireEvent.click(await screen.findByRole("button", { name: "Add a price version" })); };
 const fill = (f: HTMLElement, { plan = "Model 4 · Ad-Free", market = "US", interval = "Monthly", amount = "25.00", ref = "" } = {}) => {
     fireEvent.change(within(f).getByLabelText("Plan"), { target: { value: plan === "Model 4 · Ad-Free" ? "MODEL_4" : "MODEL_3" } });
     fireEvent.click(within(within(f).getByRole("group", { name: "Market" })).getByRole("radio", { name: new RegExp(`^${market}`) }));
@@ -38,7 +39,7 @@ const fill = (f: HTMLElement, { plan = "Model 4 · Ad-Free", market = "US", inte
 describe("Super Admin plan prices", () => {
     it("says when no price exists yet and never shows an invented price", async () => {
         render(<SuperAdminPrices />);
-        expect(await screen.findByText("No prices yet. Owners see “Price not available” for every paid plan.")).toBeTruthy();
+        expect(await screen.findByText("No prices yet.")).toBeTruthy();
         expect(screen.queryByRole("table", { name: "Price versions" })).toBeNull();
         expect(document.body.textContent).not.toMatch(/\$\d|ETB\s?\d/);
     });
@@ -55,7 +56,7 @@ describe("Super Admin plan prices", () => {
         const table = await screen.findByRole("table", { name: "Price versions" });
         expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Plan", "Market", "Interval", "Amount", "Version", "Status", "Valid from", "Stripe price ID", "Actions"]);
         const rows = within(table).getAllByRole("row").slice(1);
-        const row = (id: string) => rows.find((r) => r.getAttribute("data-price-id") === id)!;
+        const row = (id: string) => rows.find((r) => r.getAttribute("data-id") === id)!;
         expect(row("a2").textContent).toContain("$25.00");
         expect(row("a2").textContent).toContain("In effect");
         expect(row("a2").textContent).toContain("price_test_synthetic");
@@ -71,7 +72,8 @@ describe("Super Admin plan prices", () => {
 
     it("shows the currency from the chosen market and adds an inactive version in minor units", async () => {
         render(<SuperAdminPrices />);
-        await screen.findByText(/No prices yet/);
+        await screen.findByText("No prices yet.");
+        await openForm();
         const f = form();
         fill(f, { market: "ET", interval: "Yearly", amount: "2500.5", ref: " price_test_synthetic " });
         expect(within(f).getByText("Currency: ETB")).toBeTruthy();
@@ -80,6 +82,7 @@ describe("Super Admin plan prices", () => {
         await waitFor(() => expect(createPrice).toHaveBeenCalledWith({ planCode: "MODEL_4", market: "ET", interval: "YEAR", amountMinor: 250050,
             providerPriceRef: "price_test_synthetic", validFrom: null }));
         expect(await screen.findByText("Version added. Activate it to make it the price in effect.")).toBeTruthy();
+        expect(screen.queryByRole("dialog")).toBeNull();
         expect(activatePrice).not.toHaveBeenCalled();
         expect(prices).toHaveBeenCalledTimes(2);
     });
@@ -87,7 +90,8 @@ describe("Super Admin plan prices", () => {
     it.each([["", "Enter an amount."], ["0", "Enter an amount above zero."], ["-5", "Enter an amount above zero."], ["12.345", "Use at most two decimal places."],
         ["abc", "Enter an amount, like 25.00."]])("refuses the amount %j without calling the API", async (amount, message) => {
         render(<SuperAdminPrices />);
-        await screen.findByText(/No prices yet/);
+        await screen.findByText("No prices yet.");
+        await openForm();
         fill(form(), { amount });
         fireEvent.click(within(form()).getByRole("button", { name: "Add version" }));
         expect((await within(form()).findByRole("alert")).textContent).toBe(message);
@@ -97,7 +101,8 @@ describe("Super Admin plan prices", () => {
 
     it("requires a plan, market and interval", async () => {
         render(<SuperAdminPrices />);
-        await screen.findByText(/No prices yet/);
+        await screen.findByText("No prices yet.");
+        await openForm();
         fireEvent.change(within(form()).getByLabelText(/^Amount/), { target: { value: "25" } });
         fireEvent.click(within(form()).getByRole("button", { name: "Add version" }));
         expect((await within(form()).findByRole("alert")).textContent).toBe("Choose a plan, a market and a billing interval.");
@@ -106,7 +111,8 @@ describe("Super Admin plan prices", () => {
 
     it("offers only paid plans", async () => {
         render(<SuperAdminPrices />);
-        await screen.findByText(/No prices yet/);
+        await screen.findByText("No prices yet.");
+        await openForm();
         const options = within(within(form()).getByLabelText("Plan")).getAllByRole("option").map((o) => o.textContent);
         expect(options).toEqual(["Choose a plan", "Model 3 · Business Ads", "Model 4 · Ad-Free"]);
     });
@@ -114,10 +120,12 @@ describe("Super Admin plan prices", () => {
     it("shows the server's field message when it refuses", async () => {
         createPrice.mockRejectedValue({ response: { status: 400, data: { message: "Validation failed", fieldErrors: [{ field: "amountMinor", message: "Enter a whole number of minor units" }] } } });
         render(<SuperAdminPrices />);
-        await screen.findByText(/No prices yet/);
+        await screen.findByText("No prices yet.");
+        await openForm();
         fill(form());
         fireEvent.click(within(form()).getByRole("button", { name: "Add version" }));
         expect((await within(form()).findByRole("alert")).textContent).toContain("Enter a whole number of minor units");
+        expect((within(form()).getByLabelText(/^Amount/) as HTMLInputElement).value).toBe("25.00"); // nothing typed is lost
     });
 
     it("activates a version only after a confirmation that says what it does and doesn't do", async () => {
@@ -140,5 +148,20 @@ describe("Super Admin plan prices", () => {
         prices.mockRejectedValue({ response: { status: 500 } });
         render(<SuperAdminPrices />);
         expect((await screen.findByRole("alert")).textContent).toContain("Couldn't load the prices.");
+        expect(screen.queryByText("No price")).toBeNull(); // unknown isn't the same as none
+        prices.mockResolvedValue({ data: [] });
+        fireEvent.click(screen.getByRole("button", { name: /Try again/ }));
+        expect(await screen.findByText("No prices yet.")).toBeTruthy();
+    });
+
+    it("shows on top what is in effect for each market, and where there is no price (AGF-S2-53)", async () => {
+        prices.mockResolvedValue({ data: [
+            version({ id: "a1", active: true, version: 1, amountMinor: 1010 }), version({ id: "a2", active: true, version: 2, amountMinor: 1111 }), version({ id: "a3", version: 3, amountMinor: 9999 }),
+            version({ id: "e1", planCode: "MODEL_3", market: "ET", currency: "ETB", interval: "YEAR", amountMinor: 22222, active: true }),
+            version({ id: "e2", market: "ET", currency: "ETB", amountMinor: 8888, active: true, validFrom: "2099-01-01T00:00:00Z" }) ] });
+        render(<SuperAdminPrices />);
+        const rows = async (name: string) => within(await screen.findByRole("table", { name })).getAllByRole("row").slice(1).map((r) => r.textContent!.replace(/\s/g, " "));
+        expect(await rows("Prices in effect, United States (USD)")).toEqual(["Model 3 · Business AdsNo priceNo price", "Model 4 · Ad-Free$11.11No price"]);
+        expect(await rows("Prices in effect, Ethiopia (ETB)")).toEqual(["Model 3 · Business AdsNo priceETB 222.22", "Model 4 · Ad-FreeNo priceNo price"]);
     });
 });

@@ -56,10 +56,10 @@ describe("Super Admin exception detail", () => {
     it("shows the facts of a platform exception and its history", async () => {
         renderDetail();
         expect(await screen.findByRole("heading", { level: 1, name: "Payment not matched to a restaurant" })).toBeTruthy();
+        const key = screen.getByRole("region", { name: "Summary" });
+        for (const text of ["No restaurant", "$25.00", "Open", "Nov 23, 2026"]) expect(key.textContent).toContain(text);
         const facts = screen.getByRole("region", { name: "Facts" });
-        expect(facts.textContent).toContain("No restaurant");
-        expect(facts.textContent).toContain("$25.00");
-        expect(facts.textContent).toContain("Open");
+        expect(facts.textContent).toContain("Not claimed");
         expect(facts.textContent).toContain("pe-1");
         const items = within(screen.getByRole("region", { name: "History" })).getAllByRole("listitem");
         expect(items[0].textContent).toContain("Note added");
@@ -185,5 +185,13 @@ describe("Super Admin exception detail", () => {
         exception.mockRejectedValue({ response: { status: 404 } });
         renderDetail();
         expect((await screen.findByRole("alert")).textContent).toContain("This exception wasn't found.");
+    });
+
+    it("lets a failed load be tried again (AGF-S2-53)", async () => {
+        exception.mockRejectedValueOnce({ response: { status: 500 } });
+        renderDetail();
+        expect((await screen.findByRole("alert")).textContent).toContain("Couldn't load the exception.");
+        fireEvent.click(screen.getByRole("button", { name: /Try again/ }));
+        expect(await screen.findByRole("heading", { level: 1, name: "Payment not matched to a restaurant" })).toBeTruthy();
     });
 });
