@@ -25,6 +25,7 @@ import { useToast } from "../../components/ui/ToastContext.tsx";
 import { isGuestVisible, isSoldOut } from "../../utils/itemAvailability.ts";
 import { itemMatches, normalizeSearch, type Searchable } from "../../utils/menuSearch.ts";
 import { featuredItems } from "../../utils/featured.ts";
+import { activeCategory } from "../../utils/activeCategory.ts";
 import { hasAmharic, initialLanguage, localized, readStoredLanguage, storeLanguage, type GuestLang } from "../../utils/guestLanguage";
 import { GuestLanguageProvider, Localized } from "../../components/menu/Localized";
 import { availableChips, hasActiveFilters, matchesFilters, NO_FILTERS, type DietaryFilters as Filters, type DietKey, type WithDietaryData } from "../../utils/dietary.ts";
@@ -59,9 +60,9 @@ const { tenantSlug, itemId } = useParams<{ tenantSlug: string; itemId?: string }
     const stickyBarRef = useRef<HTMLDivElement | null>(null);
     const topSentinelRef = useRef<HTMLDivElement | null>(null);
     const sectionRefs = useRef<Record<string, HTMLDivElement | null>>({});
-    // AGF-S2-38: the scroll started by the last tapped tab. While it is set, that tab stays highlighted; the category the
-    // page itself would highlight is remembered and takes over as soon as the guest scrolls.
-    const tabScroll = useRef<{ top: number; settled: boolean; timer: number; seen: string | "ALL" | null } | null>(null);
+    // AGF-S2-38: the scroll started by the last tapped tab. While it is set, that tab stays highlighted; the category on
+    // screen takes over as soon as the guest scrolls.
+    const tabScroll = useRef<{ top: number; settled: boolean; timer: number } | null>(null);
 
     const WAITER_LIST_STORAGE_KEY = `waiter_list:${tenantSlug ?? "unknown"}`;
     const [waiterList, setWaiterList] = useStorageState<WaiterListMap>(
@@ -306,19 +307,29 @@ const { tenantSlug, itemId } = useParams<{ tenantSlug: string; itemId?: string }
             if (!target) return;
 
             const top = Math.max(0, window.scrollY + target.getBoundingClientRect().top - stickyBar().bottom - gap);
-            tabScroll.current = { top, settled: false, timer: 0, seen: null };
+            tabScroll.current = { top, settled: false, timer: 0 };
             waitForTabScroll();
             window.scrollTo({ top, behavior: "smooth" });
         });
     }
 
-    /** Hands the highlight back to the page: to the category it saw last (a guest scroll), or without a change. */
+    /** AGF-S2-42: highlights the category on screen, measured from the page as it is now. */
+    function followPage() {
+        const categories = Object.entries(sectionRefs.current)
+            .flatMap(([id, el]) => (el ? [{ id, top: el.getBoundingClientRect().top }] : []))
+            .sort((a, b) => a.top - b.top);
+        if (!categories.length) return; // a dish is open, or nothing matches
+        // 56 px below the bar: past the blank space (at most 48 px) that follows a category once it has left the screen
+        setActiveCategoryId(activeCategory(categories, stickyBar().bottom + 56, window.scrollY, document.documentElement.scrollHeight - window.innerHeight));
+    }
+
+    /** Hands the highlight back to the page: to the category on screen (a guest scroll), or without a change. */
     function endTabScroll(follow: boolean) {
         const scroll = tabScroll.current;
         if (!scroll) return;
         window.clearTimeout(scroll.timer);
         tabScroll.current = null;
-        if (follow && scroll.seen) setActiveCategoryId(scroll.seen);
+        if (follow) followPage();
     }
 
     /** True at the tapped category's position, or as close as the end of the page allows. */
@@ -341,13 +352,16 @@ const { tenantSlug, itemId } = useParams<{ tenantSlug: string; itemId?: string }
     useEffect(() => {
         const onScroll = () => {
             const scroll = tabScroll.current;
-            if (!scroll) return;
-            if (!scroll.settled) waitForTabScroll();
+            if (!scroll) followPage();
+            else if (!scroll.settled) waitForTabScroll();
             else if (!atTabScrollTarget(scroll.top)) endTabScroll(true);
         };
+        const onResize = () => { if (!tabScroll.current) followPage(); };
         window.addEventListener("scroll", onScroll, { passive: true });
+        window.addEventListener("resize", onResize);
         return () => {
             window.removeEventListener("scroll", onScroll);
+            window.removeEventListener("resize", onResize);
             endTabScroll(false);
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps -- the helpers only read refs and the page
@@ -362,67 +376,18 @@ const { tenantSlug, itemId } = useParams<{ tenantSlug: string; itemId?: string }
         const el = bar.querySelector<HTMLElement>(`[data-cat-tab="${activeCategoryId}"]`);
         if (!el) return;
 
-        el.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+        // AGF-S2-42: moves only the row, never the page; a name wider than the row starts at its left edge
+        const [row, tab] = [bar.getBoundingClientRect(), el.getBoundingClientRect()];
+        bar.scrollLeft += tab.left - row.left - Math.max(0, (row.width - tab.width) / 2);
 
     }, [activeCategoryId, isViewingItem]);
 
-    // IntersectionObserver: update active category as user scrolls the menu list
+    // the list itself changed (search, filters, another menu, back from a dish)
     useEffect(() => {
-        if (!displayedGroups.length) return;
-        if (isViewingItem) return;
-
-        endTabScroll(false); // the list itself changed (search, filters, another menu, back from a dish)
-
-        const bar = stickyBar();
-        const headerShare = (bar.top / window.innerHeight) * 100; // the watched areas start lower by the header's height
-
-        // We consider a section "active" when its top reaches just under the sticky category bar
-        const rootMargin = `-${Math.ceil(bar.bottom) + 8}px 0px -${70 - headerShare}% 0px`;
-
-        const observer = new IntersectionObserver(
-            (entries) => {
-                // find best candidate near top
-                const visible = entries
-                    .filter((e) => e.isIntersecting)
-                    .sort((a, b) => {
-                        // closest to the top wins
-                        return Math.abs(a.boundingClientRect.top) - Math.abs(b.boundingClientRect.top);
-                    });
-
-                if (!visible.length) return;
-
-                const best = visible[0].target as HTMLElement;
-                const catId = best.dataset.catId;
-
-                if (!catId) return;
-                if (tabScroll.current) tabScroll.current.seen = catId;
-                else setActiveCategoryId(catId);
-            },
-            { root: null, rootMargin, threshold: [0.1, 0.25, 0.5] }
-        );
-
-        // observe each category wrapper
-        Object.values(sectionRefs.current).forEach((el) => {
-            if (el) observer.observe(el);
-        });
-
-        // separate observer for top sentinel => activates "ALL"
-        const topObs = new IntersectionObserver(
-            (entries) => {
-                const hit = entries.some((e) => e.isIntersecting);
-                if (!hit) return;
-                if (tabScroll.current) tabScroll.current.seen = "ALL";
-                else setActiveCategoryId("ALL");
-            },
-            { root: null, rootMargin: `-${Math.ceil(bar.bottom)}px 0px -${85 - headerShare}% 0px`, threshold: [0, 0.01, 0.1] }
-        );
-
-        if (topSentinelRef.current) topObs.observe(topSentinelRef.current);
-
-        return () => {
-            observer.disconnect();
-            topObs.disconnect();
-        };
+        if (!displayedGroups.length || isViewingItem) return;
+        endTabScroll(false);
+        followPage();
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- the helpers only read refs and the page
     }, [displayedGroups, isViewingItem]);
 
     // AGF-S2-33: unknown restaurant → not-found; server or network failure without data → unavailable + Retry
@@ -477,7 +442,7 @@ const { tenantSlug, itemId } = useParams<{ tenantSlug: string; itemId?: string }
                         {/* horizontally scrollable tabs (same UI look, just scrollable) */}
                         <div
                             ref={tabsBarRef}
-                            className="flex flex-nowrap items-center gap-2 overflow-x-auto py-2 px-1"
+                            className="flex flex-nowrap items-center gap-2 overflow-x-auto scroll-smooth py-2 px-1"
                         >
                             <CategoryTab
                                 tabId="ALL"

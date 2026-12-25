@@ -6,6 +6,7 @@ import { ToastProvider } from "../../components/ui/ToastContext";
 
 // AGF-S2-38: a category tab lands its category just below the sticky bar (which itself sits below the sticky header on
 // wide screens), and stays highlighted until the guest scrolls or chooses something else.
+// AGF-S2-42: while the guest scrolls, the highlighted category is the one on screen, up to the end of the page.
 
 const menuData = vi.hoisted(() => ({ value: {} as Record<string, unknown> }));
 vi.mock("../../hooks/usePublicBusinessMenu", () => ({ usePublicBusinessMenu: () => menuData.value }));
@@ -21,26 +22,16 @@ const dinner = { id: "m2", name: "Dinner", currency: "ETB", categories: [categor
 const BAR = 53;
 let barTop = 0;
 let maxScroll = 5000;
-let sectionTop = 900;
+let tops: Record<string, number> = {}; // where each category starts on the page
 let scrolledTo: number[] = [];
 let listScrollMargins: string[] = [];
+let rowScrolls: number[] = []; // the tab row's own sideways scrolls
 
-type FakeObserver = { callback: IntersectionObserverCallback; margin: string; elements: Element[]; connected: boolean };
-let observers: FakeObserver[] = [];
 
 beforeEach(() => {
-    barTop = 0; maxScroll = 5000; sectionTop = 900; scrolledTo = []; listScrollMargins = []; observers = [];
+    barTop = 0; maxScroll = 5000; tops = { mains: 500, desserts: 900, drinks: 1300, grill: 500 }; scrolledTo = []; listScrollMargins = []; rowScrolls = [];
     vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "setTimeout", "clearTimeout"] });
-    vi.stubGlobal("IntersectionObserver", class {
-        private o: FakeObserver;
-        constructor(callback: IntersectionObserverCallback, options: IntersectionObserverInit) {
-            this.o = { callback, margin: options.rootMargin ?? "", elements: [], connected: true };
-            observers.push(this.o);
-        }
-        observe(el: Element) { this.o.elements.push(el); }
-        unobserve() {}
-        disconnect() { this.o.connected = false; }
-    });
+    vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} unobserve() {} });
     const realStyle = window.getComputedStyle.bind(window);
     vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) => {
         const style = realStyle(el, pseudo);
@@ -48,13 +39,14 @@ beforeEach(() => {
     });
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
         if (this.classList.contains("sticky")) return new DOMRect(0, barTop, 1000, BAR);
-        if (this.hasAttribute("data-cat-id")) return new DOMRect(0, sectionTop - window.scrollY, 1000, 400);
+        if (this.hasAttribute("data-cat-id")) return new DOMRect(0, tops[this.getAttribute("data-cat-id")!] - window.scrollY, 1000, 400);
         return new DOMRect(0, 0, 0, 0);
     });
     Object.defineProperty(window, "innerHeight", { value: 800, configurable: true });
     Object.defineProperty(document.documentElement, "scrollHeight", { get: () => maxScroll + 800, configurable: true });
     pageAt(0);
     window.scrollTo = ((o: ScrollToOptions) => { scrolledTo.push(o.top!); }) as typeof window.scrollTo;
+    Object.defineProperty(HTMLElement.prototype, "scrollLeft", { get: () => 0, set: (left: number) => { rowScrolls.push(left); }, configurable: true });
     Element.prototype.scrollIntoView = function (this: HTMLElement) {
         if (!this.hasAttribute("data-cat-tab")) listScrollMargins.push(this.style.scrollMarginTop || "0px");
     };
@@ -64,6 +56,7 @@ afterEach(() => {
     vi.restoreAllMocks();
     vi.useRealTimers();
     Reflect.deleteProperty(document.documentElement, "scrollHeight");
+    Reflect.deleteProperty(HTMLElement.prototype, "scrollLeft");
     sessionStorage.clear();
 });
 
@@ -96,13 +89,6 @@ function tap(id: string) {
     wait(1500);
     return end;
 }
-/** The category observer reports the category now near the top of the list. */
-function nearTop(id: string) {
-    const el = document.querySelector(`[data-cat-id="${id}"]`)!;
-    const o = observers.find((x) => x.connected && x.elements.includes(el));
-    act(() => o?.callback([{ isIntersecting: true, target: el, boundingClientRect: new DOMRect(0, 200, 10, 10) } as unknown as IntersectionObserverEntry], {} as IntersectionObserver));
-}
-
 describe("category tabs (AGF-S2-38)", () => {
     it.each([[0, 835], [100, 735], [140, 695]])("lands the category below a bar that sticks %i px from the top", (top, expected) => {
         barTop = top;
@@ -116,7 +102,6 @@ describe("category tabs (AGF-S2-38)", () => {
         maxScroll = 600;
         open();
         tap("drinks");
-        nearTop("desserts");
         wait(1000);
         expect(highlighted()).toEqual(["drinks"]);
     });
@@ -125,11 +110,10 @@ describe("category tabs (AGF-S2-38)", () => {
         maxScroll = 600;
         open();
         const end = tap("drinks");
-        nearTop("desserts");
         expect(highlighted()).toEqual(["drinks"]);
         scrollStep(end - 40);
         expect(highlighted()).toEqual(["desserts"]);
-        nearTop("mains");
+        scrollStep(440);
         expect(highlighted()).toEqual(["mains"]);
     });
 
@@ -137,8 +121,7 @@ describe("category tabs (AGF-S2-38)", () => {
         open();
         fireEvent.click(tab("drinks"));
         wait(20);
-        scrollStep(200);
-        nearTop("mains");
+        scrollStep(500);
         wait(1500);
         expect(highlighted()).toEqual(["mains"]);
     });
@@ -159,8 +142,9 @@ describe("category tabs (AGF-S2-38)", () => {
         const sheet = screen.getByText("Choose a menu").closest("div.fixed") as HTMLElement;
         fireEvent.click(within(sheet).getByRole("button", { name: /^Dinner/ }));
         wait(20);
+        scrollStep(380); // the page scrolls to the start of the new list
         expect(highlighted()).toEqual(["ALL"]);
-        nearTop("grill");
+        scrollStep(500);
         expect(highlighted()).toEqual(["grill"]);
     });
 
@@ -174,20 +158,48 @@ describe("category tabs (AGF-S2-38)", () => {
         expect(listScrollMargins).toEqual([margin]);
     });
 
-    it("watches the part of the screen below the header and the bar", () => {
-        barTop = 100;
-        open();
-        const margins = observers.filter((o) => o.connected).map((o) => o.margin);
-        expect(margins).toHaveLength(2);
-        margins.forEach((m) => expect(parseFloat(m)).toBeLessThanOrEqual(-(100 + BAR)));
-    });
-
     it("watches the list again after the guest returns from a dish", () => {
         open();
         fireEvent.click(screen.getByText("open dish"));
         expect(screen.getByText("Dish detail")).toBeTruthy();
         fireEvent.click(screen.getByText("back to list"));
-        nearTop("desserts");
+        scrollStep(900);
         expect(highlighted()).toEqual(["desserts"]);
+    });
+});
+
+describe("highlighted category while scrolling (AGF-S2-42)", () => {
+    /** Scrolls through these positions and returns the highlight at each. */
+    const at = (...positions: number[]) => positions.map((y) => { scrollStep(y); return highlighted().join(); });
+
+    it("changes when a category is 56 px from the bar, also below a sticky header", () => {
+        open();
+        expect(at(0, 390, 391, 790, 791, 1191, 791, 390, 0)).toEqual(["ALL", "ALL", "mains", "mains", "desserts", "drinks", "desserts", "ALL", "ALL"]);
+        barTop = 100;
+        expect(at(290, 291)).toEqual(["ALL", "mains"]);
+    });
+
+    it("gives short last categories their turn before the page ends", () => {
+        maxScroll = 600; // Desserts and Drinks can't reach the bar
+        open();
+        const seen = at(...Array.from({ length: 61 }, (_, i) => i * 10));
+        expect(seen.filter((id, i) => id !== seen[i - 1])).toEqual(["ALL", "mains", "desserts", "drinks"]);
+        expect(seen.at(-1)).toBe("drinks");
+    });
+
+    it("shows All after a jump to the top and the last category after a jump to the end", () => {
+        maxScroll = 600;
+        open();
+        expect(at(600, 0, 600)).toEqual(["drinks", "ALL", "drinks"]);
+        expect(at(620, -30), "past the ends, as an iPhone bounces").toEqual(["drinks", "ALL"]);
+    });
+
+    it("moves only the tab row sideways, never the page", () => {
+        const intoView = vi.spyOn(Element.prototype, "scrollIntoView");
+        open();
+        at(900, 1300);
+        expect(intoView).not.toHaveBeenCalled();
+        expect(scrolledTo).toEqual([]);
+        expect(rowScrolls.length).toBeGreaterThan(0);
     });
 });
