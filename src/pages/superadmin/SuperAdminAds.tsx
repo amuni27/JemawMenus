@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Plus } from 'lucide-react';
 import { adminApi, type AdInput, type AgafariAd } from '../../api/adminApi';
-import Modal from '../../components/ui/Modal';
-import ModalHeader from '../../components/ui/ModalHeader';
 import { errorMessage } from '../../utils/errorMessage';
+import AdminDialog from './AdminDialog';
 import AdResults from './AdResults';
-import { PageHead } from './AdminParts';
-import { PRIMARY, SECONDARY } from './consoleButtons';
+import { AdminTable, Empty, Failed, Field, PageHead, Pill, Problem, Schedule, Waiting } from './AdminParts';
 
 // AGF E4-M7: the Agafari ad inventory (E4-Q5 minimum policy). Schedules are entered as exact date and time in an explicitly
 // chosen time zone and stored as UTC instants (D-M7-1): a time that occurs twice needs an offset, and an edit keeps the
@@ -15,7 +14,6 @@ import { PRIMARY, SECONDARY } from './consoleButtons';
 const STATUS: Record<AgafariAd['status'], string> = { ACTIVE: 'Active', PAUSED: 'Paused', ARCHIVED: 'Archived' };
 const SERVED_HELP = "Counted when the ad is delivered with a menu; this doesn't confirm the ad was seen on screen.";
 const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-const when = (local?: string, offset?: string, zone?: string) => (local ? `${local.replace('T', ' ')} (${zone}, UTC${offset})` : '');
 const OFFSETS = /\(([+-]\d{2}:\d{2}) or ([+-]\d{2}:\d{2})\)/;
 
 type Form = AdInput & { id?: string; rowVersion?: number; imageUrl?: string };
@@ -39,14 +37,12 @@ export default function SuperAdminAds() {
   const [image, setImage] = useState<File | null>(null);
   const [imageAlt, setImageAlt] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(''); // shown in the open dialog, or above the list
+  const [loadError, setLoadError] = useState('');
 
-  const load = useCallback(() => adminApi.ads().then((res) => setList(res.data)), []);
-  useEffect(() => {
-    let alive = true;
-    adminApi.ads().then((res) => alive && setList(res.data), (err) => alive && setError(errorMessage(err, "Couldn't load the ads.")));
-    return () => { alive = false; };
-  }, []);
+  const load = useCallback(() => adminApi.ads().then((res) => { setList(res.data); setLoadError(''); },
+    (err: unknown) => { setList(null); setLoadError(errorMessage(err, "Couldn't load the ads.")); }), []);
+  useEffect(() => { void load(); }, [load]);
 
   const zones = useMemo(() => {
     const all = (Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf?.('timeZone') ?? [];
@@ -60,6 +56,7 @@ export default function SuperAdminAds() {
     if (!form) return;
     setBusy(true);
     setErrors({});
+    setError('');
     const input: AdInput = { title: form.title, body: form.body, titleAm: form.titleAm || undefined, bodyAm: form.bodyAm || undefined, linkUrl: form.linkUrl,
       timeZone: form.timeZone, startLocal: form.startLocal, endLocal: form.endLocal || undefined, startOffset: form.startOffset || undefined,
       endOffset: form.endLocal ? form.endOffset || undefined : undefined, ...(form.id ? { rowVersion: form.rowVersion } : {}) };
@@ -86,7 +83,7 @@ export default function SuperAdminAds() {
     } finally {
       setArchiving(null);
       setBusy(false);
-      await load().catch(() => undefined);
+      await load();
     }
   };
 
@@ -94,6 +91,7 @@ export default function SuperAdminAds() {
     if (!form?.id || !image) return;
     setBusy(true);
     setErrors({});
+    setError('');
     try {
       const presigned = (await adminApi.presignAdImage(form.id, image.type)).data;
       const put = await fetch(presigned.uploadUrl, { method: 'PUT', body: image, headers: { 'Content-Type': image.type } });
@@ -123,155 +121,85 @@ export default function SuperAdminAds() {
 
   const shown = list?.find((a) => a.id === chosen) ?? list?.find((a) => a.status === 'ACTIVE') ?? list?.[0];
 
+  const button = (a: AgafariAd, text: string, onClick: () => void) => <button type="button" className="sa-btn" aria-label={`${text} ${a.title}`} onClick={onClick} disabled={busy}>{text}</button>;
   return (
     <div className="sa-stack">
       <PageHead title="Agafari ads" lead="Shown only on Model 2 restaurants' guest menus, one at a time, when ads are enabled.">
-        <button type="button" className={PRIMARY} onClick={() => open(empty())}>New ad</button>
+        <button type="button" className="sa-btn sa-primary" onClick={() => open(empty())}><Plus aria-hidden="true" />New ad</button>
       </PageHead>
       {shown && <AdResults key={shown.id} ad={shown} />}
       <section className="sa-card" aria-label="All ads">
         <h2>All ads</h2>
-        {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
-        <p className="mt-3 text-xs text-gray-600">{SERVED_HELP}</p>
-        {list && list.length === 0 && <p className="mt-3 text-sm text-gray-600">No ads yet.</p>}
-        {list && list.length > 0 && (
-          <div role="region" aria-label="Agafari ads (scrolls sideways)" tabIndex={0}
-               className="relative mt-3 overflow-x-auto rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-900">
-            <table aria-label="Agafari ads" className="min-w-full text-left text-sm">
-              <thead>
-                <tr className="border-b text-gray-600">
-                  <th scope="col" className="py-2 pr-4 font-semibold">Ad</th>
-                  <th scope="col" className="py-2 pr-4 font-semibold">Status</th>
-                  <th scope="col" className="py-2 pr-4 font-semibold">Schedule</th>
-                  <th scope="col" className="py-2 pr-4 font-semibold">Served impressions</th>
-                  <th scope="col" className="py-2 pr-4 font-semibold"><span className="sr-only">Actions</span></th>
-                </tr>
-              </thead>
-              <tbody>
-                {list.map((a) => (
-                  <tr key={a.id} className="border-b align-top last:border-0">
-                    <td className="py-2 pr-4"><p className="font-medium text-gray-900">{a.title}</p><p className="text-gray-600">{a.linkUrl}</p></td>
-                    <td className="py-2 pr-4">{STATUS[a.status]}</td>
-                    <td className="py-2 pr-4 text-gray-700">
-                      <p>Starts {when(a.startLocal, a.startOffset, a.scheduleTimeZone)}</p>
-                      <p>{a.endLocal ? `Ends ${when(a.endLocal, a.endOffset, a.scheduleTimeZone)}` : 'No end'}</p>
-                    </td>
-                    <td className="py-2 pr-4">{a.servedImpressions}</td>
-                    <td className="py-2 pr-4">
-                      <div className="flex flex-wrap gap-2">
-                        <button type="button" className={SECONDARY} aria-label={`Results of ${a.title}`} aria-pressed={a.id === shown?.id} onClick={() => setChosen(a.id)}>Results</button>
-                        {a.status !== 'ARCHIVED' && (<>
-                          <button type="button" className={SECONDARY} aria-label={`Edit ${a.title}`} onClick={() => open(fromAd(a))} disabled={busy}>Edit</button>
-                          {a.status === 'ACTIVE' ? (
-                            <button type="button" className={SECONDARY} aria-label={`Pause ${a.title}`} onClick={() => act(() => adminApi.pauseAd(a.id, a.rowVersion))} disabled={busy}>Pause</button>
-                          ) : (
-                            <button type="button" className={SECONDARY} aria-label={`Resume ${a.title}`} onClick={() => act(() => adminApi.resumeAd(a.id, a.rowVersion))} disabled={busy}>Resume</button>
-                          )}
-                          <button type="button" className={SECONDARY} aria-label={`Archive ${a.title}`} onClick={() => setArchiving(a)} disabled={busy}>Archive</button>
-                        </>)}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+        {error && !form && <Problem>{error}</Problem>}
+        {loadError ? <Failed text={loadError} onRetry={() => { setLoadError(''); void load(); }} /> : !list ? <Waiting /> : list.length === 0 ? <Empty>No ads yet.</Empty> : (
+          <>
+            <AdminTable label="Agafari ads" look="wide" cols={['Ad', 'Status', 'Schedule', 'Served impressions', '']} rows={list.map((a) => ({ id: a.id, on: a.id === shown?.id, cells: [
+              <>{a.title}<p className="sa-sub">{a.linkUrl}</p></>, <Pill tone={a.status === 'ACTIVE' ? 'good' : 'none'}>{STATUS[a.status]}</Pill>, <Schedule ad={a} />, a.servedImpressions,
+              <div className="sa-do-row">
+                <button type="button" className="sa-btn" aria-label={`Results of ${a.title}`} aria-pressed={a.id === shown?.id} onClick={() => setChosen(a.id)}>Results</button>
+                {a.status !== 'ARCHIVED' && (
+                  <>
+                    {button(a, 'Edit', () => open(fromAd(a)))}
+                    {a.status === 'ACTIVE' ? button(a, 'Pause', () => void act(() => adminApi.pauseAd(a.id, a.rowVersion))) : button(a, 'Resume', () => void act(() => adminApi.resumeAd(a.id, a.rowVersion)))}
+                    {button(a, 'Archive', () => setArchiving(a))}
+                  </>
+                )}
+              </div>] }))} />
+            <p className="sa-xs sa-gap">{SERVED_HELP}</p>
+          </>
         )}
       </section>
 
-      <Modal open={form !== null} onClose={() => !busy && setForm(null)} className="max-w-lg">
-        <div role="dialog" aria-modal="true" aria-label={form?.id ? 'Edit ad' : 'New ad'}>
-          <ModalHeader title={form?.id ? 'Edit ad' : 'New ad'} onClose={() => !busy && setForm(null)} />
-          {form && (
-            <div className="flex flex-col gap-3 text-sm text-gray-800">
-              {([['title', 'Title', 60], ['body', 'Text', 200], ['titleAm', 'Title in Amharic (optional)', 60], ['bodyAm', 'Text in Amharic (optional)', 200]] as const).map(([key, label, max]) => (
-                <label key={key} className="flex flex-col">
-                  {label}
-                  <input value={form[key] ?? ''} maxLength={max} onChange={(e) => set({ [key]: e.target.value })} className="mt-1 rounded-lg border border-gray-300 px-3 py-2" />
-                  {errors[key] && <span role="alert" className="mt-1 text-red-700">{errors[key]}</span>}
-                </label>
-              ))}
-              <label className="flex flex-col">
-                Link (https)
-                <input value={form.linkUrl} onChange={(e) => set({ linkUrl: e.target.value })} className="mt-1 rounded-lg border border-gray-300 px-3 py-2" />
-                {errors.linkUrl && <span role="alert" className="mt-1 text-red-700">{errors.linkUrl}</span>}
-              </label>
-              <label className="flex flex-col">
-                Time zone
-                <select value={form.timeZone} onChange={(e) => set({ timeZone: e.target.value, startOffset: undefined, endOffset: undefined })}
-                        className="mt-1 rounded-lg border border-gray-300 px-3 py-2">
-                  {zones.map((z) => <option key={z} value={z}>{z}</option>)}
-                </select>
-                {errors.timeZone && <span role="alert" className="mt-1 text-red-700">{errors.timeZone}</span>}
-              </label>
+      {form && (
+        <AdminDialog title={form.id ? 'Edit ad' : 'New ad'} action="Save" busyText="Saving…" busy={busy} wide onConfirm={() => void save()} onClose={() => { setForm(null); setError(''); }}>
+          <div className="sa-form">
+            {([['title', 'Title', 60], ['body', 'Text', 200], ['titleAm', 'Title in Amharic (optional)', 60], ['bodyAm', 'Text in Amharic (optional)', 200]] as const).map(([key, label, max]) => (
+              <Field key={key} label={label} error={errors[key]}>{(c) => <input {...c} value={form[key] ?? ''} maxLength={max} onChange={(e) => set({ [key]: e.target.value })} />}</Field>
+            ))}
+            <Field label="Link (https)" error={errors.linkUrl}>{(c) => <input {...c} value={form.linkUrl} onChange={(e) => set({ linkUrl: e.target.value })} />}</Field>
+            <Field label="Time zone" error={errors.timeZone}>{(c) => (
+              <select {...c} value={form.timeZone} onChange={(e) => set({ timeZone: e.target.value, startOffset: undefined, endOffset: undefined })}>{zones.map((z) => <option key={z} value={z}>{z}</option>)}</select>
+            )}</Field>
+            <div className="sa-pair">
               {(['start', 'end'] as const).map((which) => {
                 const field = which === 'start' ? 'startLocal' : 'endLocal';
                 const offsetField = which === 'start' ? 'startOffset' : 'endOffset';
                 const choice = offsetChoice(field);
                 return (
-                  <div key={which} className="flex flex-col">
-                    <label className="flex flex-col">
-                      {which === 'start' ? 'Start' : 'End (optional)'} ({form.timeZone})
-                      <input type="datetime-local" value={form[field] ?? ''} onChange={(e) => set({ [field]: e.target.value, [offsetField]: undefined })}
-                             className="mt-1 rounded-lg border border-gray-300 px-3 py-2" />
-                    </label>
-                    {errors[field] && <span role="alert" className="mt-1 text-red-700">{errors[field]}</span>}
+                  <div key={which} className="sa-form">
+                    <Field label={`${which === 'start' ? 'Start' : 'End (optional)'} (${form.timeZone})`} error={errors[field]}>{(c) => (
+                      <input {...c} type="datetime-local" value={form[field] ?? ''} onChange={(e) => set({ [field]: e.target.value, [offsetField]: undefined })} />
+                    )}</Field>
                     {(choice || errors[offsetField]) && (
-                      <label className="mt-2 flex flex-col">
-                        {which === 'start' ? 'Start offset' : 'End offset'}
-                        <select value={form[offsetField] ?? ''} onChange={(e) => set({ [offsetField]: e.target.value || undefined })}
-                                className="mt-1 rounded-lg border border-gray-300 px-3 py-2">
+                      <Field label={which === 'start' ? 'Start offset' : 'End offset'} error={errors[offsetField]}>{(c) => (
+                        <select {...c} value={form[offsetField] ?? ''} onChange={(e) => set({ [offsetField]: e.target.value || undefined })}>
                           <option value="">Choose…</option>
                           {(choice ? [choice[1], choice[2]] : []).map((o) => <option key={o} value={o}>{o}</option>)}
                         </select>
-                        {errors[offsetField] && <span role="alert" className="mt-1 text-red-700">{errors[offsetField]}</span>}
-                      </label>
+                      )}</Field>
                     )}
                   </div>
                 );
               })}
-              {form.id && (
-                <div className="rounded-lg border border-gray-200 p-3">
-                  <p className="font-medium text-gray-900">Image</p>
-                  {form.imageUrl && (
-                    <div className="mt-2 flex items-center gap-2">
-                      <img src={form.imageUrl} alt="" className="h-12 w-12 rounded object-cover" />
-                      <button type="button" className={SECONDARY} onClick={removeImage} disabled={busy}>Remove image</button>
-                    </div>
-                  )}
-                  <label className="mt-2 flex flex-col">
-                    Image (JPEG, PNG or WebP, up to 8 MB)
-                    <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setImage(e.target.files?.[0] ?? null)} className="mt-1" />
-                  </label>
-                  <label className="mt-2 flex flex-col">
-                    Image description
-                    <input value={imageAlt} maxLength={200} onChange={(e) => setImageAlt(e.target.value)} className="mt-1 rounded-lg border border-gray-300 px-3 py-2" />
-                    {errors.imageAlt && <span role="alert" className="mt-1 text-red-700">{errors.imageAlt}</span>}
-                  </label>
-                  <button type="button" className={`${SECONDARY} mt-2`} onClick={uploadImage} disabled={busy || !image}>Upload image</button>
-                </div>
-              )}
-              <div className="mt-2 flex justify-end gap-2">
-                <button type="button" className={SECONDARY} onClick={() => setForm(null)} disabled={busy}>Cancel</button>
-                <button type="button" className={PRIMARY} onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
-              </div>
             </div>
-          )}
-        </div>
-      </Modal>
-
-      <Modal open={archiving !== null} onClose={() => !busy && setArchiving(null)} className="max-w-md">
-        <div role="dialog" aria-modal="true" aria-label="Archive ad">
-          <ModalHeader title="Archive ad" onClose={() => !busy && setArchiving(null)} />
-          <p className="text-sm text-gray-800">{archiving?.title}: it stops being shown and can't be changed afterwards. Its served impressions are kept.</p>
-          <div className="mt-6 flex justify-end gap-2">
-            <button type="button" className={SECONDARY} onClick={() => setArchiving(null)} disabled={busy}>Cancel</button>
-            <button type="button" className={PRIMARY} onClick={() => archiving && act(() => adminApi.archiveAd(archiving.id, archiving.rowVersion))} disabled={busy}>
-              {busy ? 'Archiving…' : 'Archive'}
-            </button>
+            {form.id && (
+              <fieldset className="sa-choice sa-form">
+                <legend>Image</legend>
+                {form.imageUrl && <div className="sa-do-row"><img src={form.imageUrl} alt="" className="sa-thumb" /><button type="button" className="sa-btn" onClick={() => void removeImage()} disabled={busy}>Remove image</button></div>}
+                <Field label="Image (JPEG, PNG or WebP, up to 8 MB)">{(c) => <input {...c} type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setImage(e.target.files?.[0] ?? null)} />}</Field>
+                <Field label="Image description" error={errors.imageAlt}>{(c) => <input {...c} value={imageAlt} maxLength={200} onChange={(e) => setImageAlt(e.target.value)} />}</Field>
+                <div><button type="button" className="sa-btn" onClick={() => void uploadImage()} disabled={busy || !image}>Upload image</button></div>
+              </fieldset>
+            )}
+            {error && <p role="alert" className="sa-err">{error}</p>}
           </div>
-        </div>
-      </Modal>
+        </AdminDialog>
+      )}
+      {archiving && (
+        <AdminDialog title="Archive ad" action="Archive" busyText="Archiving…" busy={busy} onClose={() => setArchiving(null)} onConfirm={() => void act(() => adminApi.archiveAd(archiving.id, archiving.rowVersion))}>
+          <p>{archiving.title}: it stops being shown and can't be changed afterwards. Its served impressions are kept.</p>
+        </AdminDialog>
+      )}
     </div>
   );
 }
