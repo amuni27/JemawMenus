@@ -1,22 +1,14 @@
-import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import planApi, { type OwnerPlanView } from "../../api/planApi";
-import { FEATURES_NOTE, days, planName, statusLabel } from "./planText";
+import { CreditCard } from "lucide-react";
+import type { OwnerPlanView } from "../../api/planApi";
+import { days, planName, statusLabel } from "./planText";
 
-// AGF E4-M4: dashboard summary of the owner's plan, linking to Subscription & Plans (ONB Phase 1; summary only, the
-// controls live there). Hidden unless the backend says plans are visible; a failure hides it without touching the rest of
-// the dashboard.
+// AGF E4-M4, S2-59: one line on the dashboard about the owner's plan, linking to Subscription & Plans (ONB Phase 1; summary
+// only, the controls live there). Hidden unless the backend says plans are visible, and while the plan reminder above the page
+// already asks for a choice.
 
-export default function PlanCard({ plansHref }: { plansHref: string }) {
-    const [view, setView] = useState<OwnerPlanView | null>(null);
-
-    useEffect(() => {
-        let alive = true;
-        planApi.get().then((res) => alive && setView(res.data), () => alive && setView({ visible: false }));
-        return () => { alive = false; };
-    }, []);
-
-    if (!view?.visible) return null;
+export default function PlanCard({ view, plansHref }: { view: OwnerPlanView | null; plansHref: string }) {
+    if (!view?.visible || view.selectionRequired) return null;
 
     const summary = view.current ? `${planName(view.current.planCode)} · ${statusLabel(view.current.status)}`
         : view.pendingRequest ? `Request for ${planName(view.pendingRequest.planCode)} pending`
@@ -25,11 +17,8 @@ export default function PlanCard({ plansHref }: { plansHref: string }) {
         : "Choose a plan for your restaurant";
 
     return (
-        <section role="region" aria-labelledby="dash-plan" className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-            <h3 id="dash-plan" className="text-sm font-semibold text-gray-700">Plan</h3>
-            <p className="mt-2 text-sm font-medium text-gray-900">{summary}</p>
-            <p className="mt-1 text-xs text-gray-700">{FEATURES_NOTE}</p>
-            <Link to={plansHref} className="mt-3 inline-block text-sm font-medium text-gray-900 underline">View plans</Link>
+        <section aria-label="Plan" className="db-plan">
+            <CreditCard aria-hidden="true" /><span>{summary}</span><Link className="db-link" to={plansHref}>View plans</Link>
         </section>
     );
 }
