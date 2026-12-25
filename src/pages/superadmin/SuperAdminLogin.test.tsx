@@ -53,4 +53,16 @@ describe("Super Admin sign-in", () => {
         expect(await screen.findByRole("alert")).toHaveProperty("textContent", "Invalid credentials");
         expect(localStorage.getItem("adminToken")).toBeNull();
     });
+
+    // AGF-S2-50
+    it("can show the password, leads home and offers nothing admins don't have", () => {
+        renderLogin();
+        fireEvent.click(screen.getByRole("button", { name: "Show password" }));
+        expect(screen.getByLabelText("Password").getAttribute("type")).toBe("text");
+        fireEvent.click(screen.getByRole("button", { name: "Hide password" }));
+        expect(screen.getByLabelText("Password").getAttribute("type")).toBe("password");
+        expect(screen.getByRole("link", { name: "Back to home" }).getAttribute("href")).toBe("/");
+        expect(screen.queryByText(/forgot/i)).toBeNull();
+        expect(screen.queryByText(/create an account/i)).toBeNull();
+    });
 });

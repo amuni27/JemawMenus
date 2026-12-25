@@ -51,6 +51,7 @@ does not replace real-device or screen-reader checks (S2-27) or production verif
 | J45 | Landing page (AGF-S2-47; smoke project, real backend, no stubs): from 320 to 1920 px no sideways scrolling, cut text or distorted picture; no axe findings on a phone and a computer; tab order, questions, Get started and Log in by keyboard and click; guests opening a menu download none of its files |
 | J46 | Login and registration design (AGF-S2-48; smoke project, real backend, no stubs; registers nothing): login, every registration step, password and email pages from 320 to 1920 px without cut fields; no axe findings; keyboard, focus on each new step's heading, links to and from the landing page, no flag pictures from other sites; guests opening a menu download none of its files |
 | J47 | Owner sidebar (AGF-S2-49; smoke project, real backend, no stubs): on Dashboard, Menus, menu editor, QR Code, Specials and Account the sidebar stays in place while the page scrolls, from 1920 × 1080 down to a short window and 200% zoom; it scrolls alone only when taller than the window; every control reachable by mouse and keyboard; no axe findings; the phone menu opens and closes as before |
+| J48 | Super Admin frame (AGF-S2-50; smoke project, real backend, no stubs): every link opens its page and is marked; the sidebar stays in place and scrolls alone only in a short window; below 1024 px the menu opens, closes and returns the focus; no sideways scrolling from the frame; the sign-in page at eight widths; keyboard and axe |
 
 ## Run locally
 

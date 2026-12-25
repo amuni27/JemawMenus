@@ -31,6 +31,7 @@ test.describe("J18 Super Admin console", () => {
         await page.getByRole("button", { name: "Sign in" }).click();
 
         await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+        await page.getByRole("button", { name: "Open menu" }).click(); // AGF-S2-50: a menu at phone width
         await expect(page.getByText(email).first()).toBeVisible();
         await page.getByRole("link", { name: "Audit log" }).click();
         const table = page.getByRole("table", { name: "Audit log" });
@@ -46,6 +47,7 @@ test.describe("J18 Super Admin console", () => {
         await expect(table).not.toContainText(password);
         expect(await seriousViolations(page)).toEqual([]);
 
+        await page.getByRole("button", { name: "Open menu" }).click();
         await page.getByRole("button", { name: "Sign out" }).click();
         await expect(page).toHaveURL(/\/super-admin\/login$/);
         expect(await page.evaluate(() => localStorage.getItem("adminToken"))).toBeNull();

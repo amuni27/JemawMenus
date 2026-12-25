@@ -12,7 +12,7 @@ vi.mock("../../api/adminApi", async (orig) => ({ ...(await orig<typeof import(".
 const { default: ExceptionsNavLink } = await import("./ExceptionsNavLink.tsx");
 
 const summary = (unresolved: number, over: Record<string, number> = {}) => ({ data: { unresolved, open: unresolved, escalated: 0, autoHandling: 0, overdue: 0, ...over } });
-const renderLink = () => render(<MemoryRouter><ExceptionsNavLink className={() => ""} /></MemoryRouter>);
+const renderLink = () => render(<MemoryRouter><ExceptionsNavLink /></MemoryRouter>);
 const flush = async (ms = 0) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); };
 
 beforeEach(() => {

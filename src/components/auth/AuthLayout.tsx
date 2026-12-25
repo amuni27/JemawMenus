@@ -13,9 +13,11 @@ interface AuthLayoutProps {
     children: ReactNode;
     /** Registration: heading and steps beside the form. The other pages show the guest menu there on larger screens. */
     aside?: ReactNode;
+    /** Restaurant names on the table cards beside the phone; the second one needs a wide window. */
+    cards?: string[];
 }
 
-export default function AuthLayout({ children, aside }: AuthLayoutProps) {
+export default function AuthLayout({ children, aside, cards = ["Abol Café"] }: AuthLayoutProps) {
     return (
         <div className="au">
             <link rel="stylesheet" href={FONT} />
@@ -31,7 +33,7 @@ export default function AuthLayout({ children, aside }: AuthLayoutProps) {
             ) : (
                 <main className="au-page au-single">
                     <div className="au-form">{children}</div>
-                    <div className="au-stage" aria-hidden="true">
+                    <div className={cards.length > 1 ? "au-stage au-pair" : "au-stage"} aria-hidden="true">
                         <div className="au-phone">
                             <div className="au-screen">
                                 <div className="au-bar">
@@ -45,11 +47,13 @@ export default function AuthLayout({ children, aside }: AuthLayoutProps) {
                                 <img src={picks} alt="" width={780} height={1580} loading="lazy" />
                             </div>
                         </div>
-                        <div className="au-card">
-                            <strong>Abol Café</strong>
-                            <span>Scan to see our menu</span>
-                            <QRCode value="Agafari sample" className="au-qr" size={150} />
-                        </div>
+                        {cards.map((name, i) => (
+                            <div className="au-card" key={name}>
+                                <strong>{name}</strong>
+                                <span>Scan to see our menu</span>
+                                <QRCode value={i ? `Agafari sample ${i + 1}` : "Agafari sample"} className="au-qr" size={150} />
+                            </div>
+                        ))}
                     </div>
                 </main>
             )}
