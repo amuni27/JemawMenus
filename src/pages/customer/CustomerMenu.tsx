@@ -106,7 +106,7 @@ const { tenantSlug, itemId } = useParams<{ tenantSlug: string; itemId?: string }
     }, [menus]);
 
     // AGF-S2-17: item detail in the owner preview comes from the loaded preview, not the public endpoint
-    function findPreviewItem(id: string): MenuItem | undefined {
+    function findLoadedItem(id: string): MenuItem | undefined {
         for (const menu of (menus ?? []) as unknown as { categories?: { items?: MenuItem[] }[] }[])
             for (const cat of menu.categories ?? [])
                 for (const i of cat.items ?? []) if (String(i.id) === id) return i;
@@ -196,11 +196,12 @@ const { tenantSlug, itemId } = useParams<{ tenantSlug: string; itemId?: string }
     // pick first menu by default
     useEffect(() => {
         if (!menus?.length) return;
-        setActiveMenuId((prev) => prev ?? menus[0].id);
+        // AGF-S2-44: also when the chosen menu is no longer there after a refresh
+        setActiveMenuId((prev) => (menus.some((m) => m.id === prev) ? prev : menus[0].id));
     }, [menus]);
 
     const activeMenu = useMemo(
-        () => menus?.find((m: any) => m.id === activeMenuId) ?? null,
+        () => menus?.find((m: any) => m.id === activeMenuId) ?? menus?.[0] ?? null,
         [menus, activeMenuId]
     );
 
@@ -476,7 +477,8 @@ const { tenantSlug, itemId } = useParams<{ tenantSlug: string; itemId?: string }
                             <div className="">
                                 <Outlet context={{
                                     addToWaiterList: addMenuItemToWaiterList,
-                                    preview: preview ? { findItem: findPreviewItem, addDisabledLabel: preview.addDisabledLabel } : undefined,
+                                    onDishGone: (id) => { if (findLoadedItem(id)) publicMenu.refresh(); },
+                                    preview: preview ? { findItem: findLoadedItem, addDisabledLabel: preview.addDisabledLabel } : undefined,
                                 } satisfies GuestMenuOutletContext} />
                             </div>
                          ) : (

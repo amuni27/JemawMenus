@@ -11,7 +11,7 @@ does not replace real-device or screen-reader checks (S2-27) or production verif
 | J3 | Unpublished menus stay hidden from guests; the owner preview shows them |
 | J4 | Published menus reach guests: listed, searchable, item detail |
 | J5 | Sold out is shown to guests; "Mark all available" brings items back |
-| J6 | Unpublishing hides the menu again; old item links show the friendly not-found |
+| J6 | Unpublishing hides the menu again; old item links show the friendly not-found; a guest who still had the menu open gets the same message, and the dish is gone after "Back to the menu" (AGF-S2-44) |
 | J7 | The QR page shows the configured guest address, and it opens the guest menu |
 | J8 | Signed-out admin pages go to login; unknown pages and restaurants show friendly screens |
 | J9 | Guest accessibility: axe scan at 375 / 1280 px, waiter dialog focus, keyboard, reflow and zoom (S2-27) |

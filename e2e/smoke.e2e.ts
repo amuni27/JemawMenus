@@ -126,6 +126,10 @@ test.describe.serial("J2–J6 a menu from creation to guests and back", () => {
         await openGuestMenu(guest);
         await guest.getByRole("heading", { name: itemName }).click();
         const itemUrl = guest.url();
+        // AGF-S2-44: another guest already has the menu open
+        const waiting = await guestPage(browser);
+        expect(await openGuestMenu(waiting)).toBe(true);
+        await expect(waiting.getByRole("heading", { name: itemName })).toBeVisible();
 
         await page.goto(menuUrl);
         await page.getByRole("button", { name: "Unpublish" }).click();
@@ -134,6 +138,12 @@ test.describe.serial("J2–J6 a menu from creation to guests and back", () => {
         expect(await openGuestMenu(guest)).toBe(false);
         await guest.goto(itemUrl);
         await expect(guest.getByRole("heading", { name: "This dish isn't on the menu right now" })).toBeVisible();
+
+        await waiting.getByRole("heading", { name: itemName }).click();
+        await expect(waiting.getByRole("heading", { name: "This dish isn't on the menu right now" })).toBeVisible();
+        await waiting.getByRole("link", { name: "Back to the menu" }).click();
+        await expect(waiting.locator("[data-cat-id]").first()).toBeVisible();
+        await expect(waiting.getByRole("heading", { name: itemName })).toHaveCount(0);
     });
 });
 
