@@ -65,7 +65,7 @@ async function adminToken(request: APIRequestContext) {
 }
 
 async function openRestaurant(admin: Page, name: string) {
-    await admin.getByRole("link", { name: "Subscriptions" }).click();
+    await admin.getByRole("navigation", { name: "Super Admin" }).getByRole("link", { name: "Subscriptions" }).click(); // Monetization links there too
     await admin.getByLabel("Search restaurants").fill(name);
     await admin.getByRole("button", { name: "Search" }).click();
     await admin.getByRole("table", { name: "Restaurants" }).getByRole("button", { name: `Open ${name}` }).click();
@@ -140,9 +140,9 @@ test.describe("J23 Grandfathering", () => {
         detail = await openRestaurant(admin, dated.name);
         await detail.getByRole("button", { name: `Fulfil request from ${dated.name}` }).click();
         await admin.getByRole("dialog", { name: "Fulfil plan request" }).getByRole("button", { name: "Fulfil" }).click();
-        await expect(detail).toContainText("Model 4 · ACTIVE");
+        await expect(detail).toContainText("Model 4 Active");
         const history = admin.getByRole("table", { name: "Subscription history" });
-        await expect(history).toContainText("EXPIRED");
+        await expect(history).toContainText("Expired");
 
         await page.reload();
         await expect(section).toContainText("Ad-Free · Active");

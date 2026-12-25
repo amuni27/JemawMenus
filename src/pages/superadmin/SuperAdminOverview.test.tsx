@@ -5,7 +5,7 @@ import { MemoryRouter, Outlet, Route, Routes } from "react-router-dom";
 
 // AGF-S2-51: the Overview. Reads only; each part loads and fails by itself, and the publishing gate report comes last.
 
-const api = { businesses: vi.fn(), planRequests: vi.fn(), exceptionSummary: vi.fn(), trialIntents: vi.fn(), ads: vi.fn(), adImpressions: vi.fn(), restaurantAds: vi.fn(), auditEvents: vi.fn(), publishGateSummary: vi.fn() };
+const api = { businesses: vi.fn(), planRequests: vi.fn(), exceptionSummary: vi.fn(), trialIntents: vi.fn(), ads: vi.fn(), adImpressions: vi.fn(), restaurantAds: vi.fn(), auditEvents: vi.fn(), publishGateSummary: vi.fn(), periodEndReport: vi.fn() };
 vi.mock("../../api/adminApi", async (orig) => ({ ...(await orig<typeof import("../../api/adminApi")>()), adminApi: api })); // any other call would fail: the page only reads
 
 const { default: SuperAdminOverview } = await import("./SuperAdminOverview.tsx");
@@ -27,6 +27,7 @@ beforeEach(() => {
     api.restaurantAds.mockImplementation(() => ok([{ id: "r1", title: "Live music", businessName: "Gonder House", status: "SUSPENDED" }]));
     api.auditEvents.mockImplementation(() => ok({ items: [], page: 0, size: 50, total: 0 }));
     api.publishGateSummary.mockImplementation((m: string) => ok(gate(m)));
+    api.periodEndReport.mockImplementation(() => ok({ items: [], page: 0, size: 1, total: 0 }));
 });
 afterEach(cleanup);
 
@@ -133,5 +134,16 @@ describe("Super Admin Overview", () => {
         expect(api.adImpressions.mock.calls).toEqual([["a1"], ["a2"]]);
         expect(part("Ad deliveries").textContent).toContain("2 active ads");
         expect(within(part("Ad deliveries")).getByRole("img").getAttribute("aria-label")).toContain("10 deliveries in 30 days");
+    });
+
+    it("counts end dates to review and links to their list; a failed count makes the list incomplete (AGF-S2-52)", async () => {
+        api.periodEndReport.mockImplementation(() => ok({ items: [{}], page: 0, size: 1, total: 9 }));
+        show();
+        await settled();
+        expect(part("Needs attention").textContent).toContain("9 manual subscriptions have a past or missing end date");
+        expect(within(part("Needs attention")).getByRole("link", { name: "Review end dates" }).getAttribute("href")).toBe("/super-admin/subscriptions?list=end-dates");
+        api.periodEndReport.mockImplementation(no);
+        fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+        await waitFor(() => expect(part("Needs attention").textContent).toContain("Couldn't check the end dates, so this list may be incomplete."));
     });
 });

@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render as mount, screen, waitFor, within } from "@testing-library/react";
+import type { ReactElement } from "react";
+import { MemoryRouter } from "react-router-dom";
 
 // AGF E4-M2 (AC11): the Super Admin chooses Setting 1 (Model 1 only) or Setting 2 (at least one of Models 2-4), confirms
 // old -> new before saving, sees a conflict message when someone else saved first, and sees the version history.
@@ -10,9 +12,11 @@ const saveMonetizationConfig = vi.fn();
 const monetizationHistory = vi.fn();
 const trialIntents = vi.fn();
 const grandfatheringPreview = vi.fn();
+const businesses = vi.fn();
+const render = (page: ReactElement) => mount(<MemoryRouter>{page}</MemoryRouter>);
 vi.mock("../../api/adminApi", async (orig) => ({
     ...(await orig<typeof import("../../api/adminApi")>()),
-    adminApi: { monetizationConfig, saveMonetizationConfig, monetizationHistory, trialIntents, grandfatheringPreview },
+    adminApi: { monetizationConfig, saveMonetizationConfig, monetizationHistory, trialIntents, grandfatheringPreview, businesses },
 }));
 
 const { default: SuperAdminMonetization } = await import("./SuperAdminMonetization.tsx");
@@ -30,6 +34,8 @@ beforeEach(() => {
     monetizationConfig.mockResolvedValue({ data: { configured: false } });
     saveMonetizationConfig.mockResolvedValue({ data: config(1, "SETTING_1", ["MODEL_1"]) });
     monetizationHistory.mockResolvedValue(emptyHistory);
+    businesses.mockReset();
+    businesses.mockResolvedValue({ data: { items: [], page: 0, size: 100, total: 0 } });
     trialIntents.mockReset();
     trialIntents.mockResolvedValue({ data: { pending: 0, needsAttention: 0, items: [] } });
     grandfatheringPreview.mockReset();
@@ -72,17 +78,17 @@ describe("Super Admin monetization settings", () => {
     it("shows how many trials are pending recovery and how many need attention (AGF E4-M5 recovery)", async () => {
         trialIntents.mockResolvedValue({ data: { pending: 2, needsAttention: 1, items: [] } });
         render(<SuperAdminMonetization />);
-        expect(await screen.findByText("Trials pending recovery: 2 (1 needs attention)")).toBeTruthy();
+        expect(await screen.findByText("2 pending, 1 needs attention")).toBeTruthy();
     });
 
     it("says when no trial is pending recovery and still shows the page when the count can't be loaded (AGF E4-M5 recovery)", async () => {
         render(<SuperAdminMonetization />);
-        expect(await screen.findByText("Trials pending recovery: none")).toBeTruthy();
+        expect(await screen.findByText("No trials are pending.")).toBeTruthy();
         cleanup();
         trialIntents.mockRejectedValue(new Error("down"));
         render(<SuperAdminMonetization />);
         expect(await screen.findByText("Not configured")).toBeTruthy();
-        expect(screen.queryByText(/Trials pending recovery/)).toBeNull();
+        expect((await screen.findByRole("alert")).textContent).toContain("Couldn't load the trials.");
     });
 
     it("says when monetization is not configured yet and waits for a choice", async () => {
@@ -173,13 +179,11 @@ describe("Super Admin monetization settings", () => {
         expect(monetizationConfig).toHaveBeenCalledTimes(2);
     });
 
-    it("lists the version history newest first in a keyboard-scrollable table", async () => {
+    it("lists the version history newest first", async () => {
         monetizationConfig.mockResolvedValue({ data: config(2, "SETTING_2", ["MODEL_2"]) });
         monetizationHistory.mockResolvedValue({ data: { items: [config(2, "SETTING_2", ["MODEL_2"]), config(1, "SETTING_1", ["MODEL_1"])], page: 0, size: 20, total: 2 } });
         render(<SuperAdminMonetization />);
-        const region = await screen.findByRole("region", { name: "Configuration history (scrolls sideways)" });
-        expect(region.getAttribute("tabindex")).toBe("0");
-        const table = within(region).getByRole("table", { name: "Configuration history" });
+        const table = await screen.findByRole("table", { name: "Configuration history" });
         expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Version", "Setting", "Models", "Effective from", "Changed by"]);
         const rows = within(table).getAllByRole("row").slice(1);
         expect(rows[0].textContent).toContain("2");
@@ -196,5 +200,45 @@ describe("Super Admin monetization settings", () => {
         fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Save" }));
         await waitFor(() => expect(saveMonetizationConfig).toHaveBeenCalled());
         expect(localStorage.getItem("token")).toBe("owner-token");
+    });
+
+    describe("plans at a glance (AGF-S2-52)", () => {
+        const on = (planCode: string | null, over = {}) => ({ id: Math.random().toString(), name: "R", slug: "r", createdAt: "2026-10-01T10:00:00Z", subscriptionStatus: planCode ? "ACTIVE" : null, planCode, ...over });
+        const plans = async () => within(await screen.findByRole("list", { name: "Plans" })).getAllByRole("listitem").map((l) => l.textContent);
+
+        it("shows which plans are offered and how many restaurants have each", async () => {
+            monetizationConfig.mockResolvedValue({ data: config(3, "SETTING_2", ["MODEL_2", "MODEL_4"]) });
+            businesses.mockResolvedValue({ data: { items: [on("MODEL_1", { grandfathered: true }), on("MODEL_1", { subscriptionStatus: "TRIAL" }), on("MODEL_2"), on("MODEL_2"), on(null)], page: 0, size: 100, total: 5 } });
+            render(<SuperAdminMonetization />);
+            await screen.findByText("1 on Model 1");
+            const cards = await plans();
+            expect(cards[0]).toMatch(/^Model 1Not offered.*1 restaurant, and 1 trial$/);
+            expect(cards[1]).toMatch(/^Model 2Offered.*2 restaurants$/);
+            expect(cards[2]).toMatch(/^Model 3Not offered.*0 restaurants$/);
+            expect(screen.getByRole("link", { name: "View subscriptions" }).getAttribute("href")).toBe("/super-admin/subscriptions");
+        });
+
+        it("shows no count when the restaurants can't be read, and the page still works", async () => {
+            businesses.mockRejectedValue(new Error("down"));
+            render(<SuperAdminMonetization />);
+            await screen.findByText("Couldn't load the restaurants.");
+            expect((await plans())[1]).toMatch(/– restaurants$/);
+            expect(screen.getByRole("radio", { name: /Setting 1/ })).toBeTruthy();
+        });
+
+        it("names the restaurants whose trial is pending", async () => {
+            trialIntents.mockResolvedValue({ data: { pending: 2, needsAttention: 1, items: [{ businessId: "b1", businessName: "Weyra Grill", failedAttempts: 3, needsAttention: true }, { businessId: "b2", businessName: "Tekeze Table", failedAttempts: 1, needsAttention: false }] } });
+            render(<SuperAdminMonetization />);
+            const card = await screen.findByRole("region", { name: "Trials pending recovery" });
+            await waitFor(() => expect(within(card).getAllByRole("listitem").map((l) => l.textContent)).toEqual(["Weyra Grill3 failed attemptsNeeds attention", "Tekeze Table1 failed attempt"]));
+        });
+
+        it("can be tried again when the configuration can't be loaded", async () => {
+            monetizationConfig.mockRejectedValueOnce(new Error("down"));
+            render(<SuperAdminMonetization />);
+            expect((await screen.findByRole("alert")).textContent).toContain("Couldn't load the monetization configuration.");
+            fireEvent.click(screen.getByRole("button", { name: /Try again: Couldn't load the monetization/ }));
+            expect(await screen.findByText("Not configured")).toBeTruthy();
+        });
     });
 });

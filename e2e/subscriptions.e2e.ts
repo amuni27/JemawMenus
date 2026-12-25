@@ -76,18 +76,18 @@ test.describe("J20 Subscriptions", () => {
         await expect(dialog).toContainText("Manual record. No payment is taken or verified.");
         expect(await seriousViolations(page)).toEqual([]);
         await dialog.getByRole("button", { name: "Record" }).click();
-        await expect(detail).toContainText("Model 4 · ACTIVE");
+        await expect(detail).toContainText("Model 4 Active");
         await expect(detail).toContainText("Manual record, no payment verified");
         await expect(detail.getByRole("button", { name: /change plan/i })).toHaveCount(0);
 
         await configure(page, 1);
         detail = await openRestaurant(page);
         await expect(detail).toContainText("Outside current configuration");
-        await expect(detail).toContainText("Model 4 · ACTIVE"); // the configuration change didn't touch it
+        await expect(detail).toContainText("Model 4 Active"); // the configuration change didn't touch it
 
         await endIfCurrent(page, detail);
         const history = page.getByRole("table", { name: "Subscription history" });
-        await expect(history.getByRole("row").nth(1)).toContainText("EXPIRED");
+        await expect(history.getByRole("row").nth(1)).toContainText("Expired");
         await expect(history.getByRole("row").nth(1)).toContainText("Model 4");
         await expect(page.getByLabel("Plan")).toBeVisible(); // a new record is possible only now
         expect(await seriousViolations(page)).toEqual([]);

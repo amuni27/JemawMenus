@@ -1,9 +1,9 @@
 import type { AdImpressions, AdminAuditItem, AdminBusiness, BillingExceptionSummary, PublishGateMarket, PublishGateSummary, TrialIntentOverview } from '../../api/adminApi';
+import { modelName } from './adminFormat';
 
 // AGF-S2-51: turns what the existing admin APIs return into the Overview's figures. No estimates: what isn't known is left out.
 
 export const plural = (n: number, one: string, many: string) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
-const modelName = (code: string) => `Model ${code.slice(-1)}`;
 const MARKET: Record<PublishGateMarket, string> = { ET: 'Ethiopia', US: 'the United States' };
 
 export type Series = { values: number[]; short: string[]; full: string[]; period: string };
@@ -52,7 +52,7 @@ export const daysOld = (iso: string, now = new Date()) => Math.max(0, Math.round
 export type Requests = { waiting: number; oldest: string | null };
 export type AttentionItem = { label: string; tone: 'bad' | 'warn' | 'none'; title: string; text: string; to: string; link: string };
 /** Only what applies, most urgent first; a source that isn't there (yet) adds nothing. */
-export function attention(s: { exceptions?: BillingExceptionSummary; requests?: Requests; trials?: TrialIntentOverview; gate?: PublishGateSummary[] }, now = new Date()): AttentionItem[] {
+export function attention(s: { exceptions?: BillingExceptionSummary; requests?: Requests; trials?: TrialIntentOverview; gate?: PublishGateSummary[]; endDates?: number }, now = new Date()): AttentionItem[] {
   const items: AttentionItem[] = [];
   const e = s.exceptions;
   if (e && e.unresolved > 0) {
@@ -76,6 +76,10 @@ export function attention(s: { exceptions?: BillingExceptionSummary; requests?: 
   if (sum > 0) {
     items.push({ label: 'Review', tone: 'none', title: plural(sum, 'restaurant has published menus without a plan', 'restaurants have published menus without a plan'),
       text: `${open.map((g) => `${g.n} in ${g.market}`).join(', ')}. The menus stay published`, to: 'publishing-gate', link: 'Open the report' });
+  }
+  if (s.endDates) { // AGF-S2-52
+    items.push({ label: 'Review', tone: 'none', title: plural(s.endDates, 'manual subscription has a past or missing end date', 'manual subscriptions have a past or missing end date'),
+      text: 'Check them before period-end processing is switched on', to: 'subscriptions?list=end-dates', link: 'Review end dates' });
   }
   return items;
 }
