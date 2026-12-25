@@ -1,6 +1,10 @@
 /* AGF-S2-41: where a published palette's colors go (values: utils/menuPalettes.ts). Every rule needs data-menu-palette,
    which Agafari Classic never has, so Classic keeps its own colors. The mp-* classes do nothing without it. */
 [data-menu-palette].bg-white { min-height: 100vh; background-color: var(--mp-page); }
+/* AGF-S2-43: the header and the restaurant information strip */
+[data-menu-palette] .mp-header { background-color: var(--mp-selected); border-color: var(--mp-selected-border); }
+[data-menu-palette] .mp-header .mp-plain { background-color: transparent; }
+[data-menu-palette] .mp-info :is(.text-gray-400, .text-gray-500) { color: #4b5563; }
 [data-menu-palette] .mp-bar { background-color: var(--mp-page); border-color: var(--mp-card-border); }
 [data-menu-palette] .mp-brand { background-color: var(--mp-brand); }
 [data-menu-palette] button.mp-brand:hover { background-color: var(--mp-brand-hover); }

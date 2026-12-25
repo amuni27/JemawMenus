@@ -37,3 +37,10 @@ export const guestMenuPath = `/${BUSINESS_ID}/menu`;
 export async function expectOwnerArea(page: Page): Promise<void> {
     await expect(page).toHaveURL(new RegExp(`/${BUSINESS_ID}/admin`));
 }
+
+/** AGF-S2-43: the colors behind the guest header's row, its menu picker and the restaurant information. */
+export const headerColors = (page: Page) => page.evaluate(() => ['button[aria-label="View order"]', '[aria-label="Select menu category"]', '[aria-label="Restaurant information"] > div'].map((selector) => {
+    let surface = document.querySelector(selector)!.parentElement!;
+    while (getComputedStyle(surface).backgroundColor === "rgba(0, 0, 0, 0)" && surface.parentElement) surface = surface.parentElement;
+    return getComputedStyle(surface).backgroundColor;
+}));

@@ -1,20 +1,20 @@
 import { expect, test, type APIRequestContext, type Browser, type Page } from "@playwright/test";
-import { BUSINESS_ID, OWNER_EMAIL, guestMenuPath, guestPage, ownerPassword, signIn } from "./support/owner";
+import { BUSINESS_ID, OWNER_EMAIL, guestMenuPath, guestPage, headerColors, ownerPassword, signIn } from "./support/owner";
 import { settledAxe } from "./support/axe";
 
 // AGF-S2-41 J41: an owner tries, publishes and restores menu palettes, and every palette is checked for guests at five
 // widths. Runs in the ads project's demo backend (8082), the only one with menu palettes on; J42 covers "off". Real
 // backend, no stubs. The specials are deleted and Agafari Classic is restored at the end.
 
-const WIDTHS = [320, 375, 768, 1024, 1440];
+const WIDTHS = [320, 375, 390, 768, 1024, 1440];
 const DISH = "Doro Wat"; // a seeded Chef's Pick with an allergen, on special here
-const PALETTES: Record<string, { brand: string; page: string }> = {
-    classic: { brand: "rgb(4, 120, 87)", page: "rgb(255, 255, 255)" },
-    "coffee-house": { brand: "rgb(111, 78, 55)", page: "rgb(250, 246, 241)" },
-    berbere: { brand: "rgb(160, 65, 13)", page: "rgb(255, 247, 242)" },
-    "blue-nile": { brand: "rgb(30, 58, 138)", page: "rgb(242, 245, 252)" },
-    honey: { brand: "rgb(138, 90, 0)", page: "rgb(247, 241, 227)" },
-    jacaranda: { brand: "rgb(126, 47, 134)", page: "rgb(250, 244, 251)" },
+const PALETTES: Record<string, { brand: string; page: string; header: string }> = {
+    classic: { brand: "rgb(4, 120, 87)", page: "rgb(255, 255, 255)", header: "rgb(255, 255, 255)" },
+    "coffee-house": { brand: "rgb(111, 78, 55)", page: "rgb(250, 246, 241)", header: "rgb(243, 234, 225)" },
+    berbere: { brand: "rgb(160, 65, 13)", page: "rgb(255, 247, 242)", header: "rgb(251, 235, 228)" },
+    "blue-nile": { brand: "rgb(30, 58, 138)", page: "rgb(242, 245, 252)", header: "rgb(230, 236, 250)" },
+    honey: { brand: "rgb(138, 90, 0)", page: "rgb(247, 241, 227)", header: "rgb(246, 235, 207)" },
+    jacaranda: { brand: "rgb(126, 47, 134)", page: "rgb(250, 244, 251)", header: "rgb(246, 232, 247)" },
 };
 const settingPath = `/api/business/${BUSINESS_ID}/menu-palette`;
 const created: string[] = [];
@@ -46,7 +46,7 @@ function find(node: unknown, matches: (n: Named) => boolean): Named | undefined 
 const expectBackground = (page: Page, selector: string, color: string, what: string) => expect.poll(() =>
     page.locator(selector).first().evaluate((e) => getComputedStyle(e).backgroundColor), what).toBe(color);
 const selectedTab = "[data-cat-tab][aria-current=true]";
-const guestRoot = "div:has(> header.border-b)";
+const guestRoot = "[data-guest-page]";
 
 async function openMenu(page: Page) {
     await page.goto(guestMenuPath);
@@ -163,6 +163,8 @@ test.describe("J41 menu palettes", () => {
                 const fits = async (where: string) => expect(await guest.evaluate(() => document.documentElement.scrollWidth), `${what}, ${where}`).toBeLessThanOrEqual(width);
                 await expectBackground(guest, selectedTab, expected.brand, what);
                 await expectBackground(guest, guestRoot, expected.page, what);
+                // AGF-S2-43: header and restaurant information in the soft color; Classic keeps white and gray
+                await expect.poll(() => headerColors(guest), `${what}, header`).toEqual([expected.header, expected.header, palette === "classic" ? "rgb(249, 250, 251)" : expected.header]);
                 await fits("menu");
                 await expectAccessible(guest, `${what}, menu`);
                 const onMenu = await fixedColors(guest);

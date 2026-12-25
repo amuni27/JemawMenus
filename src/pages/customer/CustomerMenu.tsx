@@ -405,7 +405,7 @@ const { tenantSlug, itemId } = useParams<{ tenantSlug: string; itemId?: string }
     return (
         <GuestLanguageProvider value={guestLanguage}>
         <GuestClockProvider now={now}>
-        <div className="bg-white" {...paletteProps(preview?.choosingPalette ?? business?.menuPalette)} data-choosing-colors={preview?.choosingPalette ? "" : undefined}>
+        <div data-guest-page className="bg-white max-lg:[&_:is(a,button,input,[tabindex])]:scroll-mt-[calc(var(--guest-row,56px)+8px)] max-lg:[&_main_:is(a,button,input,[tabindex])]:scroll-mt-[calc(var(--guest-row,56px)+64px)]" {...paletteProps(preview?.choosingPalette ?? business?.menuPalette)} data-choosing-colors={preview?.choosingPalette ? "" : undefined}>
             <MenuHeader
                 businessName={business?.name}
                 logoUrl={business?.logoUrl ?? undefined}
@@ -436,9 +436,9 @@ const { tenantSlug, itemId } = useParams<{ tenantSlug: string; itemId?: string }
                     {/* sentinel for "ALL" (top of the list area) */}
                     <div ref={topSentinelRef}/>
 
-                    {/* Sticky category bar (header scrolls normally, this stays visible) */}
+                    {/* Sticky category bar: below the header's compact row (AGF-S2-43), or below the whole header from lg */}
                      {!isViewingItem && (
-                    <div ref={stickyBarRef} className="mp-bar sticky top-0 z-20 bg-white border-b border-gray-50 lg:top-[100px]">
+                    <div ref={stickyBarRef} className="mp-bar sticky top-[var(--guest-row,56px)] z-20 bg-white border-b border-gray-50 lg:top-[100px]">
                         {/* horizontally scrollable tabs (same UI look, just scrollable) */}
                         <div
                             ref={tabsBarRef}

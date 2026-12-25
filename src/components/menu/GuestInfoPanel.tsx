@@ -40,7 +40,7 @@ export default function GuestInfoPanel({ business }: { business: GuestBusinessIn
   if (status.status === "unknown" && !tel && !address && !directions) return null;
 
   return (
-    <section aria-label="Restaurant information" className="border-b bg-gray-50">
+    <section aria-label="Restaurant information" className="mp-header mp-info border-b bg-gray-50">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-5 gap-y-1.5 px-5 py-2 text-sm text-gray-700">
         {status.status !== "unknown" && (
           <span className="inline-flex items-center gap-1.5">
