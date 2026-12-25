@@ -140,9 +140,10 @@ describe("registration (AGF-S2-48)", () => {
     });
 });
 
-it("leaves the hours list of the account page as it was", () => {
+it("shows the same hours list on the account page, with that page's look (AGF-S2-58)", () => {
     const open = { enabled: true, start: "08:00", end: "22:00" };
     render(<WeekHoursFields week={{ ...blankWeek(), Mon: open, Tue: open }} onChange={() => {}} attempt={0} />);
-    expect(screen.getByRole("button", { name: "Copy these hours to all open days (Monday 08:00–22:00)" })).toBeTruthy();
-    expect(screen.queryByText("Closed")).toBeNull();
+    expect(screen.getByRole("button", { name: "Copy to all open days (Monday 08:00–22:00)" })).toBeTruthy();
+    expect(screen.getAllByText("Closed")).toHaveLength(5);
+    expect(document.querySelector("[class*='au-']")).toBeNull();
 });

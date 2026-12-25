@@ -76,7 +76,7 @@ function renderModal(business: Record<string, unknown> = {}) {
     return { onSaved, onClose };
 }
 
-const fileInput = () => screen.getByLabelText(/logo image/i) as HTMLInputElement;
+const fileInput = () => screen.getByLabelText(/^choose (another )?image$/i) as HTMLInputElement;
 const choose = (f: File) => fireEvent.change(fileInput(), { target: { files: [f] } });
 
 describe("logo modal", () => {
@@ -92,7 +92,7 @@ describe("logo modal", () => {
         const { onSaved, onClose } = renderModal();
         const png = file("My Logo.png", "image/png");
         choose(png);
-        fireEvent.click(screen.getByRole("button", { name: "Save Logo" }));
+        fireEvent.click(screen.getByRole("button", { name: "Save logo" }));
 
         await waitFor(() => expect(onSaved).toHaveBeenCalled());
         expect(api.presignLogo).toHaveBeenCalledWith("biz-1", { fileName: "My Logo.png", contentType: "image/png" });
@@ -112,7 +112,7 @@ describe("logo modal", () => {
         choose(file(name, type, size));
 
         expect(screen.getByText(message)).toBeTruthy();
-        const save = screen.getByRole("button", { name: "Save Logo" }) as HTMLButtonElement;
+        const save = screen.getByRole("button", { name: "Save logo" }) as HTMLButtonElement;
         expect(save.disabled).toBe(true);
         fireEvent.click(save);
         await Promise.resolve();
@@ -125,7 +125,7 @@ describe("logo modal", () => {
         api.uploadToR2.mockRejectedValue(new Error("Upload failed (403): SignatureDoesNotMatch"));
         const { onSaved } = renderModal();
         choose(file("logo.png", "image/png"));
-        fireEvent.click(screen.getByRole("button", { name: "Save Logo" }));
+        fireEvent.click(screen.getByRole("button", { name: "Save logo" }));
 
         expect(await screen.findByText(/couldn't upload the logo/i)).toBeTruthy();
         expect(api.confirmLogo).not.toHaveBeenCalled();
@@ -136,7 +136,7 @@ describe("logo modal", () => {
         api.confirmLogo.mockRejectedValue({ response: { status: 400, data: { message: "Image is too large. The maximum size is 8 MB." } } });
         renderModal();
         choose(file("logo.png", "image/png"));
-        fireEvent.click(screen.getByRole("button", { name: "Save Logo" }));
+        fireEvent.click(screen.getByRole("button", { name: "Save logo" }));
         expect(await screen.findByText("Image is too large. The maximum size is 8 MB.")).toBeTruthy();
     });
 

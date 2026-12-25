@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import Modal from "../ui/Modal";
-import ModalHeader from "../ui/ModalHeader";
-import Button from "../ui/Button";
+import { ImagePlus } from "lucide-react";
+import SettingsWindow from "./SettingsWindow";
+import { Problem } from "./SettingsFields";
 import BusinessLogo from "../ui/BusinessLogo";
 import { profileApi } from "../../api/profileApi";
 import { useToast } from "../ui/ToastContext";
@@ -21,28 +21,27 @@ interface Props {
  * AGF-S2-01: the owner picks a logo file, which goes through the secure presign → upload → confirm flow
  * (same type, size and HEIC rules as item images, AGF-S1-17), or removes the current logo.
  */
-export default function BusinessLogoModal({ open, onClose, business, onSaved }: Props) {
+export default function BusinessLogoModal({ open, ...props }: Props) {
+  return open ? <BusinessLogoForm {...props} /> : null;
+}
+
+function BusinessLogoForm({ onClose, business, onSaved }: Omit<Props, "open">) {
   const toast = useToast();
   const inputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState("");
   const [busy, setBusy] = useState<"" | "uploading" | "removing">("");
+  const [fileProblem, setFileProblem] = useState(""); // about the chosen file
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    if (!open) return;
-    setFile(null);
-    setPreview("");
-    setError("");
-    setBusy("");
-    if (inputRef.current) inputRef.current.value = "";
-  }, [open, business]);
+  const [attempt, setAttempt] = useState(0);
+  const fail = (message: string) => { setError(message); setAttempt((n) => n + 1); };
 
   // Release the local preview of the chosen file
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
 
   const handleFile = (chosen: File | null) => {
     setError("");
+    setFileProblem("");
     if (!chosen) {
       setFile(null);
       setPreview("");
@@ -52,7 +51,7 @@ export default function BusinessLogoModal({ open, onClose, business, onSaved }: 
     if (problem) {
       setFile(null);
       setPreview("");
-      setError(problem);
+      setFileProblem(problem);
       if (inputRef.current) inputRef.current.value = "";
       return;
     }
@@ -70,7 +69,7 @@ export default function BusinessLogoModal({ open, onClose, business, onSaved }: 
       try {
         await uploadToR2(uploadUrl, file);
       } catch {
-        setError("Couldn't upload the logo. Check your connection and try again.");
+        fail("Couldn't upload the logo. Check your connection and try again.");
         return;
       }
       await profileApi.confirmLogo(business.id, objectKey);
@@ -78,7 +77,7 @@ export default function BusinessLogoModal({ open, onClose, business, onSaved }: 
       onSaved();
       onClose();
     } catch (err) {
-      setError(errorMessage(err, "Failed to update logo"));
+      fail(errorMessage(err, "Failed to update logo"));
     } finally {
       setBusy("");
     }
@@ -93,7 +92,7 @@ export default function BusinessLogoModal({ open, onClose, business, onSaved }: 
       onSaved();
       onClose();
     } catch (err) {
-      setError(errorMessage(err, "Failed to remove logo"));
+      fail(errorMessage(err, "Failed to remove logo"));
     } finally {
       setBusy("");
     }
@@ -102,54 +101,42 @@ export default function BusinessLogoModal({ open, onClose, business, onSaved }: 
   const currentLogo = business.logoUrl || "";
 
   return (
-    <Modal open={open} onClose={onClose}>
-      <ModalHeader title="Edit Business Logo" onClose={onClose} />
-      <div className="space-y-4">
-        {error && (
-          <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>
-        )}
-
+    <SettingsWindow
+      title={currentLogo ? "Change logo" : "Add logo"}
+      action="Save logo"
+      busy={busy === "uploading" ? "Saving…" : busy === "removing" ? "Removing…" : ""}
+      disabled={!file}
+      onSave={handleSave}
+      onClose={onClose}
+      error={error}
+      attempt={attempt}
+    >
+      <div className="st-logo">
         {/* Preview: the chosen file, else the current logo, else the initials */}
-        <div className="flex justify-center">
-          <BusinessLogo
-            name={business.name}
-            logoUrl={preview || currentLogo}
-            className="h-24 w-24 rounded-2xl border border-gray-200 text-2xl shadow-sm"
-          />
-        </div>
-
         <div>
-          <label htmlFor="business-logo-file" className="block text-sm font-medium text-gray-700 mb-1">
-            Logo image
-          </label>
+          <BusinessLogo name={business.name} logoUrl={preview || currentLogo} className="st-picture" />
+          <p className="mf-help">{file ? "New logo" : currentLogo ? "Current logo" : "Guests see your initials until you add a logo."}</p>
+        </div>
+        <div className="st-file">
           <input
             id="business-logo-file"
             ref={inputRef}
             type="file"
+            autoFocus
+            className="mf-sr"
             accept={ALLOWED_IMAGE_TYPES.join(",")}
             disabled={!!busy}
+            aria-invalid={fileProblem ? true : undefined}
+            aria-describedby={fileProblem ? "business-logo-error business-logo-help" : "business-logo-help"}
             onChange={(e) => handleFile(e.target.files?.[0] ?? null)}
-            className="block w-full text-sm text-gray-700 file:mr-3 file:rounded-lg file:border-0 file:bg-gray-100 file:px-4 file:py-2 file:text-sm file:font-medium hover:file:bg-gray-200"
           />
-          <p className="mt-1 text-xs text-gray-400">JPEG, PNG or WebP, up to 8 MB. A square image works best.</p>
-        </div>
-
-        <div className="flex items-center justify-between gap-3 pt-2">
-          <div>
-            {currentLogo && !file && (
-              <Button variant="danger" onClick={handleRemove} isLoading={busy === "removing"} disabled={!!busy}>
-                Remove logo
-              </Button>
-            )}
-          </div>
-          <div className="flex gap-3">
-            <Button variant="secondary" onClick={onClose} disabled={!!busy}>Cancel</Button>
-            <Button onClick={handleSave} isLoading={busy === "uploading"} disabled={!file || !!busy}>
-              Save Logo
-            </Button>
-          </div>
+          <label htmlFor="business-logo-file" className="mf-btn"><ImagePlus aria-hidden="true" />{file ? "Choose another image" : "Choose image"}</label>
+          {file && <p className="st-name">{file.name}</p>}
+          <p className="mf-help" id="business-logo-help">JPEG, PNG or WebP, up to 8 MB. A square image works best.</p>
+          <div role="alert">{fileProblem && <Problem id="business-logo-error">{fileProblem}</Problem>}</div>
+          {currentLogo && !file && <button type="button" className="st-link" onClick={handleRemove} disabled={!!busy}>Remove logo</button>}
         </div>
       </div>
-    </Modal>
+    </SettingsWindow>
   );
 }

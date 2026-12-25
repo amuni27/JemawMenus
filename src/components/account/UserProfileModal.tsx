@@ -1,12 +1,11 @@
-import { useEffect, useState } from "react";
-import Modal from "../ui/Modal";
-import ModalHeader from "../ui/ModalHeader";
-import { FormInput } from "../form/FormInput";
-import Button from "../ui/Button";
-import PhoneInput, { isValidPhoneNumber } from "react-phone-number-input";
-import "react-phone-number-input/style.css";
+import { useState } from "react";
+import { isValidPhoneNumber } from "react-phone-number-input";
+import SettingsWindow from "./SettingsWindow";
+import { FixedValue, PhoneField, TextField } from "./SettingsFields";
 import { profileApi } from "../../api/profileApi";
 import { useToast } from "../ui/ToastContext";
+import { useFieldErrors } from "../../utils/fieldErrors";
+import { phoneMatchesCountry } from "../../utils/countryRules";
 import { UserDTO } from "../../services/authService";
 
 interface Props {
@@ -16,80 +15,57 @@ interface Props {
   onSaved: () => void;
 }
 
-const phoneInputClass =
-  "w-full rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm " +
-  "focus-within:ring-2 focus-within:ring-brand focus-within:border-brand-dark";
+// Optional, Ethiopian or American: the same rule as registration (AGF-S2-58)
+const isValidOwnerPhone = (p: string) =>
+  !p || ((phoneMatchesCountry("ET", p) || phoneMatchesCountry("US", p)) && isValidPhoneNumber(p));
 
-const isValidEthiopianPhone = (p?: string) =>
-  !p || (p.startsWith("+251") && isValidPhoneNumber(p));
+export default function UserProfileModal({ open, ...props }: Props) {
+  return open ? <UserProfileForm {...props} /> : null;
+}
 
-export default function UserProfileModal({ open, onClose, user, onSaved }: Props) {
+function UserProfileForm({ onClose, user, onSaved }: Omit<Props, "open">) {
   const toast = useToast();
-  const [fullName, setFullName] = useState("");
-  const [phone, setPhone] = useState("");
+  const [fullName, setFullName] = useState(user.fullName ?? "");
+  const [phone, setPhone] = useState(user.phoneNumber ?? "");
+  const [attempt, setAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const serverErrors = useFieldErrors();
 
-  useEffect(() => {
-    if (!open) return;
-    setFullName(user.fullName ?? "");
-    setPhone(user.phoneNumber ?? "");
-    setError("");
-  }, [open, user]);
+  const nameProblem = fullName.trim() ? undefined : "Full name is required";
+  const phoneProblem = isValidOwnerPhone(phone) ? undefined : "Enter a valid Ethiopian or US phone number.";
 
   const handleSave = async () => {
-    if (!fullName.trim()) { setError("Full name is required"); return; }
-    if (phone && !isValidEthiopianPhone(phone)) { setError("Enter a valid Ethiopian phone number"); return; }
+    setError("");
+    if (nameProblem || phoneProblem) { setAttempt((n) => n + 1); return; }
 
     setSaving(true);
-    setError("");
     try {
-      await profileApi.updateUser({
-        fullName: fullName.trim(),
-        phoneNumber: phone || undefined,
-      });
+      // "" removes a saved phone; without one nothing is sent
+      await profileApi.updateUser({ fullName: fullName.trim(), phoneNumber: phone || (user.phoneNumber ? "" : undefined) });
       toast("Profile updated");
       onSaved();
       onClose();
-    } catch (err: any) {
-      setError(err?.response?.data?.message || err?.message || "Failed to update profile");
+    } catch (err) {
+      setError(serverErrors.apply(err, { fullName: fullName.trim(), phoneNumber: phone }, "Failed to update profile") ?? "");
+      setAttempt((n) => n + 1);
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <Modal open={open} onClose={onClose}>
-      <ModalHeader title="Edit Profile" onClose={onClose} />
-      <div className="space-y-4">
-        {error && (
-          <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>
-        )}
-        <FormInput
-          label="Full Name"
-          value={fullName}
-          onChange={(e) => setFullName(e.target.value)}
-        />
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Phone</label>
-          <PhoneInput
-            international
-            defaultCountry="ET"
-            countries={["ET"]}
-            countryCallingCodeEditable={false}
-            value={phone}
-            onChange={(v) => setPhone(v || "")}
-            className={phoneInputClass}
-          />
-          {phone && !isValidEthiopianPhone(phone) && (
-            <p className="mt-1 text-sm text-red-600">Enter a valid Ethiopian phone number.</p>
-          )}
-        </div>
-        <div className="flex justify-end gap-3 pt-2">
-          <Button variant="secondary" onClick={onClose} disabled={saving}>Cancel</Button>
-          <Button onClick={handleSave} isLoading={saving}>Save Changes</Button>
-        </div>
-      </div>
-    </Modal>
+    <SettingsWindow title="Edit your account" action="Save changes" busy={saving ? "Saving…" : ""} onSave={handleSave} onClose={onClose} error={error} attempt={attempt}>
+      <TextField
+        label="Full name"
+        autoFocus
+        autoComplete="name"
+        value={fullName}
+        error={(attempt > 0 ? nameProblem : undefined) ?? serverErrors.errorFor("fullName", fullName.trim())}
+        onChange={(e) => setFullName(e.target.value)}
+      />
+      <PhoneField label="Phone (optional)" countries={["ET", "US"]} value={phone} error={phoneProblem ?? serverErrors.errorFor("phoneNumber", phone)} onChange={setPhone} />
+      <FixedValue label="Email" value={user.email} />
+    </SettingsWindow>
   );
 }

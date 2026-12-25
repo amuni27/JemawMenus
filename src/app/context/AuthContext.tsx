@@ -32,7 +32,8 @@ interface AuthContextValue {
     login: (emailOrPhone: string, password: string) => Promise<AuthSession>;
     register: (payload: any) => Promise<void>;
     logout: () => Promise<void>;
-    refresh: () => Promise<void>;
+    /** False when the latest data couldn't be loaded; the known data stays (AGF-S2-58) */
+    refresh: () => Promise<boolean>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -103,7 +104,7 @@ export function AuthProvider({children}: { children: ReactNode }) {
             persistSession(null);
             setLoading(false);
             setReady(true);
-            return;
+            return true;
         }
 
         setLoading(true);
@@ -111,6 +112,7 @@ export function AuthProvider({children}: { children: ReactNode }) {
             // /me returns a fresh token: store it so the session doesn't end 2 hours after login (AGF-S1-11)
             const { token: freshToken, user, business } = await meService();
             persistSession({ token: freshToken ?? token, user, business });
+            return true;
         } catch (err: any) {
             // End the session on 401 or an inactive account. Route guards decide whether to show login;
             // guest pages are not redirected. Network errors / 5xx should NOT log the user out.
@@ -121,6 +123,7 @@ export function AuthProvider({children}: { children: ReactNode }) {
                 persistSession(null);
                 setEndReason(inactive ? 'inactive' : 'expired');
             }
+            return false;
         } finally {
             setLoading(false);
             setReady(true);

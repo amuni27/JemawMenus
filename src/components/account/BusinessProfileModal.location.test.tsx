@@ -32,7 +32,7 @@ afterEach(() => cleanup());
 function renderModal(locationUrl: string | null, country?: "ET" | "US") {
     render(<ToastProvider><MemoryRouter><BusinessProfileModal open onClose={() => {}} onSaved={() => {}} business={business(locationUrl, country)} /></MemoryRouter></ToastProvider>);
 }
-const linkField = () => within(screen.getByText("Google Maps link").parentElement as HTMLElement).getByRole("textbox") as HTMLInputElement;
+const linkField = () => screen.getByLabelText(/^Google Maps link/) as HTMLInputElement;
 const save = () => fireEvent.click(screen.getByRole("button", { name: /save changes/i }));
 
 describe("business profile: Google Maps link", () => {
@@ -83,7 +83,7 @@ describe("business profile: Google Maps link", () => {
         renderModal(null);
         fireEvent.change(linkField(), { target: { value: LINK } });
         save();
-        expect(await within(screen.getByText("Google Maps link").parentElement as HTMLElement).findByText("Use a Google Maps share link (server)")).toBeTruthy();
+        expect(await within(screen.getByText(/^Google Maps link/).parentElement as HTMLElement).findByText("Use a Google Maps share link (server)")).toBeTruthy();
     });
 });
 
@@ -93,7 +93,7 @@ describe("business profile: country rules", () => {
 
     it("Ethiopia: no address fields, an Ethiopian phone, and the country shown read-only", () => {
         renderModal(LINK, "ET");
-        for (const label of ["Street Address", "City", "Region", "State", "Postal Code", "ZIP Code"]) expect(screen.queryByText(label)).toBeNull();
+        for (const label of ["Street address", "City", "Region", "State", "Postal code", "ZIP code"]) expect(screen.queryByText(label)).toBeNull();
         expect(screen.getByText("Ethiopia")).toBeTruthy();
         expect(screen.queryByRole("combobox", { name: /Country/ })).toBeNull();
         expect((screen.getByLabelText("Business phone") as HTMLInputElement).dataset.countries).toBe("ET");
@@ -120,14 +120,14 @@ describe("business profile: country rules", () => {
         renderModal(null, "US");
         expect(screen.getByText("United States")).toBeTruthy();
         expect((screen.getByLabelText("State") as HTMLSelectElement).value).toBe("NY");
-        for (const label of ["Street Address", "City", "ZIP Code"]) expect(screen.getByText(label)).toBeTruthy();
+        for (const label of ["Street address", "City", "ZIP code"]) expect(screen.getByText(label)).toBeTruthy();
         expect(screen.queryByText("Region")).toBeNull();
         expect((screen.getByLabelText("Business phone") as HTMLInputElement).dataset.countries).toBe("US");
     });
 
     it("United States: blank or invalid address fields are caught before saving", () => {
         renderModal(null, "US");
-        fireEvent.change(within(screen.getByText("ZIP Code").parentElement as HTMLElement).getByRole("textbox"), { target: { value: "1011" } });
+        fireEvent.change(within(screen.getByText("ZIP code").parentElement as HTMLElement).getByRole("textbox"), { target: { value: "1011" } });
         fireEvent.change(within(screen.getByText("City").parentElement as HTMLElement).getByRole("textbox"), { target: { value: " " } });
         save();
         expect(screen.getByText(/12345 or 12345-6789/)).toBeTruthy();

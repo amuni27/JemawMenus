@@ -41,7 +41,7 @@ describe("account page subdomain", () => {
         expect(document.body.textContent).not.toContain("menuqrs");
     });
 
-    it("shows a bare stored label as-is and '—' when there is none", () => {
+    it("shows a bare stored label as-is and 'Not set' when there is none", () => {
         setBusiness({ customSubdomain: "abol" });
         renderPage();
         expect(valueOf("Subdomain")).toBe("abol");
@@ -49,11 +49,11 @@ describe("account page subdomain", () => {
 
         setBusiness({ customSubdomain: null });
         renderPage();
-        expect(valueOf("Subdomain")).toBe("—");
+        expect(valueOf("Subdomain")).toBe("Not set");
     });
 });
 
-// AGF-S2-12: the saved Google Maps link is shown on the account page (opens in a new tab), or "—"
+// AGF-S2-12: the saved Google Maps link is shown on the account page (opens in a new tab), or "Not added"
 describe("Google Maps link on the account page", () => {
     it("shows the saved link", () => {
         setBusiness({ locationUrl: "https://maps.app.goo.gl/AbC123xyz" });
@@ -63,10 +63,10 @@ describe("Google Maps link on the account page", () => {
         expect(link.rel).toContain("noopener");
     });
 
-    it("shows a dash without a link", () => {
+    it("says so without a link", () => {
         setBusiness({ locationUrl: null });
         renderPage();
-        expect(valueOf("Google Maps link")).toBe("—");
+        expect(valueOf("Google Maps link")).toContain("Not added");
     });
 });
 
@@ -130,16 +130,14 @@ describe("country on the account page", () => {
         setBusiness({ streetAddress: "Old Road 1", city: "Addis Ababa", state: "Addis Ababa" });
         renderPage();
         expect(valueOf("Country")).toBe("Ethiopia");
-        for (const label of ["Address", "City", "Region", "State", "ZIP Code"]) expect(screen.queryByText(label)).toBeNull();
+        for (const label of ["Address", "City", "Region", "State", "ZIP code"]) expect(screen.queryByText(label)).toBeNull();
     });
 
-    it("United States: country, address, city, state and ZIP rows", () => {
+    it("United States: country, and one address row with city, state and ZIP", () => {
         setBusiness({ country: "US", streetAddress: "350 5th Ave", city: "New York", state: "NY", zipcode: "10118" });
         renderPage();
         expect(valueOf("Country")).toBe("United States");
-        expect(valueOf("Address")).toBe("350 5th Ave");
-        expect(valueOf("State")).toBe("NY");
-        expect(valueOf("ZIP Code")).toBe("10118");
+        expect(valueOf("Address")).toBe("350 5th Ave, New York, New York 10118");
     });
 });
 
@@ -158,12 +156,11 @@ describe("time zone on the account page", () => {
     });
 });
 
-// AGF-S2-35 (Defect F2): the cards' grid declares a phone column (minmax(0, 1fr)) so long values can't widen the page.
-// jsdom does no layout, so this only guards the class; E2E J12 checks the real layout at 375 and 320 px.
+// AGF-S2-35 (Defect F2): the cards' grid has one column on phones and shrinkable ones above, so long values can't widen the
+// page. jsdom does no layout, so this only guards the class (settings.css); E2E J12 and J55 check the real layout.
 describe("account page layout on phones", () => {
-    it("gives the cards' grid a single shrinkable column below lg", () => {
+    it("puts the cards in the shrinkable grid", () => {
         renderPage();
-        const grid = screen.getByRole("heading", { name: "Business Profile" }).closest("div.grid") as HTMLElement;
-        expect(grid.className.split(" ")).toEqual(expect.arrayContaining(["grid", "grid-cols-1", "lg:grid-cols-2"]));
+        expect(screen.getByRole("heading", { name: "Restaurant details" }).closest(".st-cards")).toBeTruthy();
     });
 });

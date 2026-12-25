@@ -24,7 +24,7 @@ function open(open24_7 = false) {
     const biz = business(open24_7);
     return render(<ToastProvider><BusinessHoursModal open onClose={onClose} onSaved={onSaved} business={biz} /></ToastProvider>);
 }
-const save = () => screen.getByRole("button", { name: "Save Hours" }) as HTMLButtonElement;
+const save = () => screen.getByRole("button", { name: "Save hours" }) as HTMLButtonElement;
 const time = (name: string) => screen.getByLabelText(name) as HTMLInputElement;
 const day = (name: string) => screen.getByRole("checkbox", { name }) as HTMLInputElement;
 const type = (name: string, value: string) => { fireEvent.change(time(name), { target: { value } }); fireEvent.blur(time(name)); };
@@ -166,7 +166,7 @@ describe("checks before saving", () => {
         expect(getBusinessHours).not.toHaveBeenCalled();
         fireEvent.click(save());
         await waitFor(() => expect(updateBusinessHours).toHaveBeenCalledWith("b1", { open24_7: true, businessHours: [] }));
-        fireEvent.click(screen.getByRole("checkbox", { name: "Open 24 / 7" }));
+        fireEvent.click(screen.getByRole("checkbox", { name: "Open 24/7" }));
         fireEvent.click(day("Monday"));
         expect(time("Monday opening time").value).toBe("");
     });
