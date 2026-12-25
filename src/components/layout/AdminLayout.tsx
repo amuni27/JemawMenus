@@ -104,9 +104,9 @@ export default function AdminLayout() {
                 />
             )}
 
-            {/* Sidebar */}
+            {/* Sidebar. AGF-S2-49: stays in the window while the page scrolls, and scrolls alone when it's taller than the window */}
             <aside
-                className={`flex flex-col fixed inset-y-0 left-0 z-40 w-64 transform bg-gray-50 border-r border-gray-200 px-6 py-8 transition-transform duration-200 md:static md:translate-x-0 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}`}>
+                className={`flex flex-col fixed inset-y-0 left-0 z-40 w-64 transform bg-gray-50 border-r border-gray-200 px-6 py-8 transition-transform duration-200 overflow-y-auto md:sticky md:left-auto md:h-dvh md:shrink-0 md:translate-x-0 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}`}>
                 <h1 className="text-xl font-bold mb-6 mt-6 lg:mt-0">Venue</h1>
                 <nav className="space-y-2">
                     {[...NAV_ITEMS, ...(showAds ? [ADS_ITEM] : []), ...(showPlans ? [PLANS_ITEM] : [])].map((item) => {
