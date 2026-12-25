@@ -80,10 +80,27 @@ to the backend, so the browser stays same-origin and the backend needs no CORS c
 
 ## In CI
 
-The `E2E smoke (Playwright)` job in Frontend CI checks out the backend at the **same-named branch** if it exists,
-otherwise `develop` (pull requests use the base branch's name). The log prints the branch and commit under test.
-One retry is allowed in CI; a retried test is marked in the report. On failure the report and screenshots are
-uploaded as the `e2e-report` artifact (kept 7 days).
+Frontend CI runs the suite in four groups, each on its own machine (`E2E group (…)`). `support/groups.ts` defines them:
+
+| Group | Tests |
+|---|---|
+| `super-admin` | Super Admin pages, plans and prices, plus the two that need a plan configuration (J32, J39) |
+| `scrolling` | Guest menu tests that wait for scrolling to end, and two short bilingual and specials journeys |
+| `own-backends` | Tests with their own backend (8082 and 8083) |
+| `other` | Everything else, including any new file |
+
+`E2E smoke (Playwright)` is the check GitHub requires; it passes only if all four groups pass. Without `E2E_GROUP`, `npm run e2e`
+runs everything. To run one group locally:
+
+```bash
+E2E_GROUP=scrolling npm run e2e
+```
+
+Each group checks out the backend: pull requests use the branch named like their base, normally `develop`; manual runs use the
+**same-named branch** if it exists, otherwise `develop`. The log prints the branch and commit under test. If a story needs an
+unmerged backend branch, merge the backend first or start the workflow by hand.
+One retry is allowed in CI; a retried test is marked in the report. On failure the group's report and screenshots are
+uploaded as the `e2e-report-<group>` artifact (kept 7 days).
 
 ## Adding a journey
 
@@ -93,3 +110,4 @@ uploaded as the `e2e-report` artifact (kept 7 days).
 - Start accessibility checks with `await settledAxe(page)` (`support/axe.ts`), which waits for color fades to finish (a
   unit test enforces this).
 - Give anything you create a `uniqueName(...)`, so runs never depend on each other.
+- A new file runs in the group `other`. If it changes or needs the plan configuration, add it to `super-admin` in `support/groups.ts`.

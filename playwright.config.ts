@@ -1,6 +1,7 @@
-import { defineConfig, devices } from "@playwright/test";
+import { defineConfig, devices, type PlaywrightTestConfig } from "@playwright/test";
 import { resolve } from "node:path";
 import { randomSecret } from "./e2e/support/runEnv.mjs";
+import { ADS, ONBOARDING, chosenGroup, smokeFiles } from "./e2e/support/groups";
 
 // AGF-S2-28: owner → guest smoke suite against the real backend in its demo profile (in-memory data, seeded owner).
 // The suite starts its own backend (8081) and production-build frontend (5176), never the PO demo (8080 / 5175).
@@ -28,6 +29,11 @@ const ONBOARDING_BACKEND_PORT = 8083;
 const ONBOARDING_FRONTEND = "http://127.0.0.1:5178";
 const backendDir = resolve(process.env.E2E_BACKEND_DIR ?? "../jemaw-menu-backend-spring");
 const CI = !!process.env.CI;
+const group = chosenGroup();
+const mainBackend = group !== "own-backends"; // whether this run needs the backend on 8081
+const ownBackends = !group || group === "own-backends"; // whether it needs those on 8082 and 8083
+type Server = Extract<PlaywrightTestConfig["webServer"], { command: string }>;
+const only = <T,>(wanted: boolean, items: T[]) => wanted ? items : [];
 
 export default defineConfig({
     testDir: "./e2e",
@@ -47,26 +53,26 @@ export default defineConfig({
         screenshot: "only-on-failure",
     },
     projects: [
-        { name: "setup", testMatch: /auth\.setup\.e2e\.ts$/ },
+        ...only(mainBackend, [{ name: "setup", testMatch: /auth\.setup\.e2e\.ts$/ },
         {
             name: "smoke",
-            testIgnore: [/auth\.setup\.e2e\.ts$/, /(^|\/)((restaurant-)?ads|menu-palettes|self-service|subscribe-checkout|onboarding|publishing-gate-signoff)\.e2e\.ts$/],
+            ...smokeFiles(group),
             dependencies: ["setup"],
             use: { ...devices["Desktop Chrome"], channel: process.env.E2E_BROWSER_CHANNEL || undefined },
-        },
-        {
+        }]),
+        ...only(ownBackends, [{
             name: "ads",
-            testMatch: /(^|\/)((restaurant-)?ads|menu-palettes|self-service|subscribe-checkout)\.e2e\.ts$/, // J24, J41 (AGF-S2-41), J25, J26, then J33 (AGF F4)
+            testMatch: ADS,
             use: { ...devices["Desktop Chrome"], channel: process.env.E2E_BROWSER_CHANNEL || undefined, baseURL: ADS_FRONTEND },
         },
         {
             name: "onboarding",
-            testMatch: /(^|\/)(onboarding|publishing-gate-signoff)\.e2e\.ts$/, // J28 (AGF FE-2), then J29 (AGF FE-4)
+            testMatch: ONBOARDING,
             use: { ...devices["Desktop Chrome"], channel: process.env.E2E_BROWSER_CHANNEL || undefined, baseURL: ONBOARDING_FRONTEND },
-        },
+        }]),
     ],
     webServer: [
-        {
+        ...only<Server>(mainBackend, [{
             name: "backend (demo profile)",
             cwd: backendDir,
             // Run from an empty working directory so a developer's application-local.yml is never imported
@@ -109,12 +115,12 @@ export default defineConfig({
                 VITE_PUBLIC_MENU_BASE_URL: FRONTEND,
                 E2E_BACKEND_URL: `http://127.0.0.1:${BACKEND_PORT}`,
             },
-        },
-        {
+        }]),
+        ...only<Server>(ownBackends, [{
             // AGF E4-M7: started once the first backend answers (it has compiled), so the two Maven runs never compile at once
             name: "backend for J24 (demo profile, ads on)",
             cwd: backendDir,
-            command: `until curl -sf -o /dev/null http://127.0.0.1:${BACKEND_PORT}/venue/00000000-0000-4000-8000-0000000000b1/menu; do sleep 2; done; mkdir -p target/e2e-run-ads && sh ./mvnw -q -B -Pdemo spring-boot:run -Dspring-boot.run.profiles=demo "-Dspring-boot.run.arguments=--server.port=${ADS_BACKEND_PORT}" -Dspring-boot.run.workingDirectory=target/e2e-run-ads`,
+            command: `${mainBackend ? `until curl -sf -o /dev/null http://127.0.0.1:${BACKEND_PORT}/venue/00000000-0000-4000-8000-0000000000b1/menu; do sleep 2; done; ` : ""}mkdir -p target/e2e-run-ads && sh ./mvnw -q -B -Pdemo spring-boot:run -Dspring-boot.run.profiles=demo "-Dspring-boot.run.arguments=--server.port=${ADS_BACKEND_PORT}" -Dspring-boot.run.workingDirectory=target/e2e-run-ads`,
             url: `http://127.0.0.1:${ADS_BACKEND_PORT}/venue/00000000-0000-4000-8000-0000000000b1/menu`,
             timeout: 400_000,
             reuseExistingServer: !CI,
@@ -190,6 +196,6 @@ export default defineConfig({
                 VITE_PUBLIC_MENU_BASE_URL: ONBOARDING_FRONTEND,
                 E2E_BACKEND_URL: `http://127.0.0.1:${ONBOARDING_BACKEND_PORT}`,
             },
-        },
+        }]),
     ],
 });
