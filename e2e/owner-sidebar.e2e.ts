@@ -3,19 +3,19 @@ import { settledAxe } from "./support/axe";
 import { AUTH_FILE, BUSINESS_ID, OWNER_EMAIL } from "./support/owner";
 
 // AGF-S2-49 J47: the owner's sidebar stays in place while the page scrolls, and scrolls alone only when it is taller than the
-// window. Browser zoom of 200% halves the window: 1920 × 1080 becomes 960 × 540, 1440 × 900 becomes 720 × 450 (phone layout).
+// window. AGF-S2-55: the approved design, with Settings opening the Account page. Browser zoom of 200% halves the window: 1920 × 1080 becomes 960 × 540, 1440 × 900 becomes 720 × 450 (phone layout).
 
 const MENU_EDITOR = "/menus/00000000-0000-4000-8000-0000000000e1";
 const PAGES = [["Dashboard", ""], ["Menus", "/menus"], ["Menu editor", MENU_EDITOR], ["QR Code", "/qrcode"], ["Specials", "/specials"], ["Account", "/account"]];
-const DESKTOP = [[1920, 1080], [1440, 900], [1280, 720], [960, 540], [1280, 400]];
+const DESKTOP = [[1920, 1080], [1440, 900], [1280, 720], [960, 540], [1280, 400], [1280, 260]];
 
-const sidebar = (page: Page) => page.getByRole("complementary").filter({ has: page.getByRole("link", { name: "Dashboard" }) });
+const sidebar = (page: Page) => page.locator("#owner-menu");
 const accountCard = (page: Page) => sidebar(page).getByRole("button", { name: OWNER_EMAIL });
 const state = (page: Page) => sidebar(page).evaluate((a) => {
     const { top, left, width, height } = a.getBoundingClientRect();
     // What the content needs, whatever links the owner has ("Subscription & Plans" and "Ads" come and go)
-    const parts = Array.from(a.children).reduce((sum, e) => sum + e.getBoundingClientRect().height + parseFloat(getComputedStyle(e).marginBottom), 0);
-    const needs = parts + parseFloat(getComputedStyle(a.children[0]).marginTop) + 2 * parseFloat(getComputedStyle(a).paddingTop);
+    const parts = Array.from(a.children).reduce((sum, e) => sum + e.getBoundingClientRect().height, 0);
+    const needs = parts + parseFloat(getComputedStyle(a).paddingTop) + parseFloat(getComputedStyle(a).paddingBottom);
     return { top, left, width, height, scrolled: a.scrollTop, fits: needs <= height, scrolls: a.scrollHeight > a.clientHeight, page: window.scrollY };
 });
 /** Fully inside the window and not covered by anything. */
@@ -57,7 +57,7 @@ test.describe("J47 owner sidebar", () => {
     }
 
     test("a short window: the sidebar and the page scroll separately, and everything can be reached", async ({ page }) => {
-        await page.setViewportSize({ width: 1280, height: 400 });
+        await page.setViewportSize({ width: 1280, height: 260 });
         await open(page, MENU_EDITOR);
         await page.mouse.move(100, 200);
         await page.mouse.wheel(0, 50);
@@ -76,12 +76,13 @@ test.describe("J47 owner sidebar", () => {
     });
 
     test("by keyboard every sidebar control comes into view, in the same order, with the current page marked", async ({ page }) => {
-        await page.setViewportSize({ width: 1280, height: 400 });
+        await page.setViewportSize({ width: 1280, height: 260 });
         await open(page, "/menus");
         await expect(sidebar(page).locator("[aria-current=page]")).toHaveText("Menus");
         const links = await sidebar(page).getByRole("link").allInnerTexts();
         expect(links.slice(0, 4)).toEqual(["Dashboard", "Menus", "QR Code", "Specials"]);
-        const controls = [...links, "Settings", "Help & feedback", OWNER_EMAIL];
+        expect(links.at(-1)).toBe("Settings");
+        const controls = [...links, OWNER_EMAIL];
         for (const name of controls) {
             await page.keyboard.press("Tab");
             const focused = page.locator(":focus");
@@ -106,19 +107,42 @@ test.describe("J47 owner sidebar", () => {
             await page.setViewportSize({ width, height });
             await open(page, "/menus");
             const right = () => sidebar(page).evaluate((a) => a.getBoundingClientRect().right);
-            expect(await right()).toBeLessThanOrEqual(0);
-            await page.getByRole("button", { name: "☰" }).click();
-            await expect.poll(right).toBe(256);
+            const menuButton = page.getByRole("button", { name: "Open menu" });
+            await expect(sidebar(page)).toBeHidden(); // closed: out of the keyboard's reach too
+            await menuButton.click();
+            await expect.poll(right).toBe(Math.min(288, width - 56));
+            await expect(page.getByRole("button", { name: "Close menu" })).toBeFocused();
+            expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+            const result = await (await settledAxe(page)).include("aside:has(a[aria-current])").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+            expect(result.violations.map((v) => v.id)).toEqual([]);
             await page.mouse.move(100, 200);
             await page.mouse.wheel(0, 400);
             await expect.poll(() => reachable(accountCard(page))).toBe(true);
-            expect(await reachable(sidebar(page).getByRole("button", { name: "Help & feedback" }))).toBe(true);
-            await page.getByRole("button", { name: "Close sidebar" }).click({ position: { x: width - 20, y: 200 } });
-            await expect.poll(right).toBeLessThanOrEqual(0);
-            await page.getByRole("button", { name: "☰" }).click();
+            expect(await reachable(sidebar(page).getByRole("link", { name: "Settings" }))).toBe(true);
+            await page.mouse.click(width - 20, 200);
+            await expect(sidebar(page)).toBeHidden();
+            await expect(menuButton).toBeFocused();
+            await menuButton.click();
+            await page.getByRole("button", { name: "Close menu" }).click();
+            await expect(sidebar(page)).toBeHidden();
+            await menuButton.click();
             await sidebar(page).getByRole("link", { name: "Specials" }).click();
             await expect(page).toHaveURL(/\/admin\/specials$/);
-            await expect.poll(right).toBeLessThanOrEqual(0);
+            await expect(sidebar(page)).toBeHidden();
         });
     }
+
+    test("Settings opens the Account page; the pages show their titles without Venue", async ({ page }) => {
+        await open(page, "");
+        await sidebar(page).getByRole("link", { name: "Settings" }).click();
+        await expect(page).toHaveURL(/\/admin\/account$/);
+        await expect(sidebar(page).locator("[aria-current=page]")).toHaveText("Settings");
+        for (const [title, path] of [["Account & Settings", "/account"], ["Dashboard", ""], ["Menus", "/menus"], ["QR Code", "/qrcode"], ["Specials", "/specials"]]) {
+            await open(page, path);
+            await expect(page.getByRole("heading", { level: 2, name: title, exact: true })).toBeVisible();
+            await expect(page.locator("main").getByText(/^Venue/)).toHaveCount(0);
+        }
+        await open(page, MENU_EDITOR);
+        await expect(page.locator("main nav").getByRole("link", { name: "Menus" })).toBeVisible(); // leads back to the list: stays
+    });
 });

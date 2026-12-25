@@ -56,10 +56,7 @@ export default function Dashboard() {
 
     return (
         <div className="space-y-6">
-            <div>
-                <nav className="mb-1 text-sm text-gray-500">Venue</nav>
-                <h2 className="text-2xl font-bold text-gray-900">Dashboard</h2>
-            </div>
+            <h2 className="text-2xl font-bold text-gray-900">Dashboard</h2>
 
             {error ? (
                 <LoadError

@@ -122,14 +122,7 @@ export default function QRPage() {
         <div className="w-full">
             {/* Header */}
             <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                <div>
-                    <nav className="mb-1 text-sm text-gray-500">
-                        Venue
-                        <span className="mx-1">/</span>
-                        <span>qrcode</span>
-                    </nav>
-                    <h2 className="text-2xl font-bold">QR Code</h2>
-                </div>
+                <h2 className="text-2xl font-bold">QR Code</h2>
 
                 {qrValue && (
                     <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:flex-wrap lg:w-auto lg:justify-end">

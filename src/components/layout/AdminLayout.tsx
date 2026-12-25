@@ -1,25 +1,27 @@
 import {Suspense, useEffect, useRef, useState} from "react";
-import {Link, Outlet, useLocation, useNavigate} from "react-router-dom";
-import {Settings, HelpCircle, User, LogOut} from "lucide-react";
+import {Link, Outlet, useLocation} from "react-router-dom";
+import {BadgePercent, BookOpen, ChevronsUpDown, CreditCard, LayoutDashboard, LogOut, Megaphone, Menu, QrCode, Settings, User, X} from "lucide-react";
 import {useAuth} from "../../app/context/AuthContext.tsx";
 import NotFound from "../NotFound.tsx";
 import PageLoading from "../PageLoading.tsx";
 import EmailVerificationBanner from "../auth/EmailVerificationBanner";
 import restaurantAdsApi from "../../api/restaurantAdsApi";
 import planApi from "../../api/planApi";
-
+import "./ownerSidebar.css"; // AGF-S2-55
 
 // AGF-S2-09: Dashboard added; login still lands on Menus (D4)
 const NAV_ITEMS = [
-    {label: "Dashboard", path: "admin", exact: true},
-    {label: "Menus", path: "admin/menus", exact: false},
-    {label: "QR Code", path: "admin/qrcode", exact: false},
-    {label: "Specials", path: "admin/specials", exact: false}, // AGF-S2-25 (not "Deals", S2-29)
+    {label: "Dashboard", path: "admin", exact: true, icon: LayoutDashboard},
+    {label: "Menus", path: "admin/menus", exact: false, icon: BookOpen},
+    {label: "QR Code", path: "admin/qrcode", exact: false, icon: QrCode},
+    {label: "Specials", path: "admin/specials", exact: false, icon: BadgePercent}, // AGF-S2-25 (not "Deals", S2-29)
 ];
 // AGF E4-M8: shown only when the restaurant can manage its own ads (current Model 3, ads on) or still has ads to view or archive
-const ADS_ITEM = {label: "Ads", path: "admin/ads", exact: false};
+const ADS_ITEM = {label: "Ads", path: "admin/ads", exact: false, icon: Megaphone};
+// AGF-S2-55: below the others, with the account. "Help & feedback" stays out until it has somewhere to lead
+const SETTINGS_ITEM = {label: "Settings", path: "admin/account", exact: false, icon: Settings};
 // ONB Phase 1: shown only while the owner plan view is visible (owner-plans-visible)
-const PLANS_ITEM = {label: "Subscription & Plans", path: "admin/plans", exact: false};
+const PLANS_ITEM = {label: "Subscription & Plans", path: "admin/plans", exact: false, icon: CreditCard};
 
 // AGF FE-2: the plan reminder can be dismissed for the browser session (storage may be unavailable: then it just shows)
 const REMINDER_KEY = "agafari.planReminderDismissed";
@@ -32,7 +34,6 @@ function writeReminderDismissed(businessId?: string) {
 
 export default function AdminLayout() {
     const auth = useAuth();
-    const nav = useNavigate();
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const {pathname} = useLocation();
     const tenantSlug = pathname.split("/")[1]; // crude extract
@@ -42,6 +43,7 @@ export default function AdminLayout() {
     const [selectionRequired, setSelectionRequired] = useState(false);
     const [reminderDismissed, setReminderDismissed] = useState(() => readReminderDismissed(auth.business?.id));
     const accountRef = useRef<HTMLDivElement | null>(null);
+    const closeButton = useRef<HTMLButtonElement>(null);
 
     useEffect(() => {
         let alive = true;
@@ -71,148 +73,112 @@ export default function AdminLayout() {
     }, [pathname]);
 
     useEffect(() => {
+        if (!accountOpen) return;
         const onClickOutside = (e: MouseEvent) => {
-            if (!accountRef.current) return;
-            if (!accountRef.current.contains(e.target as Node)) setAccountOpen(false);
-        };
-        const onEsc = (e: KeyboardEvent) => {
-            if (e.key === "Escape") setAccountOpen(false);
+            if (!accountRef.current?.contains(e.target as Node)) setAccountOpen(false);
         };
         document.addEventListener("mousedown", onClickOutside);
-        document.addEventListener("keydown", onEsc);
-        return () => {
-            document.removeEventListener("mousedown", onClickOutside);
-            document.removeEventListener("keydown", onEsc);
+        return () => document.removeEventListener("mousedown", onClickOutside);
+    }, [accountOpen]);
+
+    // Escape closes the profile menu first, then the phone menu
+    useEffect(() => {
+        if (!accountOpen && !sidebarOpen) return;
+        const onEsc = (e: KeyboardEvent) => {
+            if (e.key !== "Escape") return;
+            if (accountOpen) {
+                accountRef.current?.querySelector<HTMLElement>("[aria-expanded]")?.focus();
+                setAccountOpen(false);
+            } else closeButton.current?.click();
         };
-    }, []);
+        document.addEventListener("keydown", onEsc);
+        return () => document.removeEventListener("keydown", onEsc);
+    }, [accountOpen, sidebarOpen]);
+
+    // AGF-S2-55: the phone menu, as in the Super Admin portal
+    const menuButton = useRef<HTMLButtonElement>(null);
+    const page = useRef<HTMLElement>(null);
+    const focusNext = useRef<HTMLElement | null>(null); // where the focus goes once the menu has closed
+    useEffect(() => {
+        if (!sidebarOpen) {
+            focusNext.current?.focus();
+            focusNext.current = null;
+            return;
+        }
+        closeButton.current?.focus();
+        const wide = window.matchMedia?.("(min-width: 768px)"); // the sidebar is always there: nothing left to close
+        const onWide = () => setSidebarOpen(false);
+        wide?.addEventListener("change", onWide);
+        return () => wide?.removeEventListener("change", onWide);
+    }, [sidebarOpen]);
+
+    function closeSidebar() {
+        focusNext.current = menuButton.current;
+        setAccountOpen(false);
+        setSidebarOpen(false);
+    }
+    // The sidebar is in view however far the page is scrolled, so the chosen page starts at its top
+    function onPageChosen() {
+        document.documentElement.scrollTop = 0;
+        setAccountOpen(false);
+        if (!sidebarOpen) return;
+        focusNext.current = page.current;
+        setSidebarOpen(false);
+    }
+
+    const item = ({label, path, exact, icon: Icon}: typeof SETTINGS_ITEM) => {
+        const active = exact
+            ? pathname.replace(/\/+$/, "") === `/${tenantSlug}/${path}`
+            : pathname.includes(path);
+        return (
+            <Link to={`/${tenantSlug}/${path}`} onClick={onPageChosen} aria-current={active ? "page" : undefined} className="os-item">
+                <Icon aria-hidden="true"/>{label}
+            </Link>
+        );
+    };
+    const {fullName, email} = auth.user ?? {};
 
     return (
-        <div className="flex min-h-screen bg-gray-50">
-            {/* Mobile top bar */}
-            <button className="md:hidden absolute top-4 left-4 z-50 text-gray-700"
-                    onClick={() => setSidebarOpen(!sidebarOpen)}>
-                ☰
-            </button>
-
-            {/* Backdrop (closes sidebar when clicking outside) */}
-            {sidebarOpen && (
-                <button
-                    type="button"
-                    className="fixed inset-0 z-30 bg-black/30 md:hidden"
-                    aria-label="Close sidebar"
-                    onClick={() => setSidebarOpen(false)}
-                />
-            )}
-
-            {/* Sidebar. AGF-S2-49: stays in the window while the page scrolls, and scrolls alone when it's taller than the window */}
-            <aside
-                className={`flex flex-col fixed inset-y-0 left-0 z-40 w-64 transform bg-gray-50 border-r border-gray-200 px-6 py-8 transition-transform duration-200 overflow-y-auto md:sticky md:left-auto md:h-dvh md:shrink-0 md:translate-x-0 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}`}>
-                <h1 className="text-xl font-bold mb-6 mt-6 lg:mt-0">Venue</h1>
-                <nav className="space-y-2">
-                    {[...NAV_ITEMS, ...(showAds ? [ADS_ITEM] : []), ...(showPlans ? [PLANS_ITEM] : [])].map((item) => {
-                        const active = item.exact
-                            ? pathname.replace(/\/+$/, "") === `/${tenantSlug}/${item.path}`
-                            : pathname.includes(item.path);
-                        return (
-                            <Link
-                                key={item.path}
-                                to={`/${tenantSlug}/${item.path}`}
-                                onClick={() => setSidebarOpen(false)}
-                                aria-current={active ? "page" : undefined}
-                                className={`block px-3 py-2 rounded-lg hover:bg-gray-100 ${active ? "bg-gray-100 font-medium" : ""}`}
-                            >
-                                {item.label}
-                            </Link>
-                        );
-                    })}
+        <div className={`flex min-h-screen bg-gray-50 ${sidebarOpen ? "os-open" : ""}`}>
+            <div className="os-shade" onClick={closeSidebar}/>
+            <aside className="os-side" id="owner-menu">
+                <button type="button" ref={closeButton} className="os-close" aria-label="Close menu" onClick={closeSidebar}><X aria-hidden="true"/></button>
+                <div className="os-top">
+                    <p className="os-mark">AGAFARI</p>
+                    <h1 className="os-name">{auth.business?.name}</h1>
+                    <p className="os-role">Restaurant workspace</p>
+                </div>
+                <nav aria-label="Restaurant">
+                    <ul>
+                        {[...NAV_ITEMS, ...(showAds ? [ADS_ITEM] : []), ...(showPlans ? [PLANS_ITEM] : [])].map((i) => <li key={i.path}>{item(i)}</li>)}
+                    </ul>
                 </nav>
-                {/* Bottom section */}
-                <div className="pt-4 mt-auto">
-                    {/* Settings / Help */}
-                    <div className="mb-3 space-y-1">
-                        <button
-                            className="w-full flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-gray-600 hover:bg-gray-100 hover:text-gray-900 transition">
-                            <Settings className="h-4 w-4"/>
-                            Settings
-                        </button>
-
-                        <button
-                            className="w-full flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-gray-600 hover:bg-gray-100 hover:text-gray-900 transition">
-                            <HelpCircle className="h-4 w-4"/>
-                            Help &amp; feedback
-                        </button>
-                    </div>
-
-                    {/* User card */}
-                    <div ref={accountRef} className="relative">
-                        <button
-                            type="button"
-                            onClick={() => setAccountOpen((v) => !v)}
-                            className="w-full text-left rounded-2xl border border-gray-200 bg-white p-3 shadow-sm hover:bg-gray-50 transition"
-                        >
-                            <div className="flex items-center gap-3">
-                                <div
-                                    className="h-10 w-10 rounded-full bg-pink-600 text-white flex items-center justify-center font-semibold">
-                                    A
-                                </div>
-
-                                <div className="min-w-0">
-                                    <div className="text-sm font-medium text-gray-900 truncate">
-                                        {auth.user?.fullName}
-                                    </div>
-                                    <div className="text-xs text-gray-500 truncate">
-                                        {auth.user?.email}
-                                    </div>
-                                </div>
-
-                                <User className="ml-auto h-4 w-4 text-gray-400"/>
-                            </div>
-                        </button>
-
+                <div className="os-foot">
+                    {item(SETTINGS_ITEM)}
+                    <div ref={accountRef} className="os-who">
                         {accountOpen && (
-                            <div
-                                className="absolute bottom-full left-0 mb-2 w-full rounded-2xl border border-gray-200 bg-white shadow-lg overflow-hidden">
-                                {/* top identity area */}
-                                <div className="px-4 py-3">
-                                    <div className="text-sm font-semibold text-gray-900">{auth.user?.fullName}</div>
-                                    <div className="text-sm text-gray-500 truncate">{auth.user?.email}</div>
-                                </div>
-
-                                <div className="h-px bg-gray-100"/>
-
-                                {/* menu items */}
-                                <button
-                                    type="button"
-                                    className="w-full flex items-center gap-3 px-4 py-3 text-sm text-gray-700 hover:bg-gray-50 transition"
-                                    onClick={() => {
-                                        setAccountOpen(false);
-                                        nav(`/${tenantSlug}/admin/account`);
-                                    }}
-                                >
-                                    <User className="h-4 w-4 text-gray-500"/>
-                                    Account
-                                </button>
-
-                                <button
-                                    type="button"
-                                    className="w-full flex items-center gap-3 px-4 py-3 text-sm text-gray-700 hover:bg-gray-50 transition"
-                                    onClick={auth.logout}
-                                >
-                                    <LogOut className="h-4 w-4 text-gray-500"/>
-                                    Sign out
-                                </button>
+                            <div className="os-pop" id="owner-account-menu">
+                                <p>Signed in as<br/>{email}</p>
+                                <Link to={`/${tenantSlug}/admin/account`} onClick={onPageChosen} className="os-item"><User aria-hidden="true"/>Account</Link>
+                                <button type="button" className="os-item" onClick={auth.logout}><LogOut aria-hidden="true"/>Sign out</button>
                             </div>
                         )}
+                        <button type="button" className="os-card" aria-expanded={accountOpen} aria-controls={accountOpen ? "owner-account-menu" : undefined}
+                                onClick={() => setAccountOpen((v) => !v)}>
+                            <i aria-hidden="true">{Array.from(fullName?.trim() || email || "?")[0].toUpperCase()}</i>
+                            <div>{fullName && <b>{fullName}</b>}<span>{email}</span></div>
+                            <ChevronsUpDown aria-hidden="true"/>
+                        </button>
                     </div>
                 </div>
-
             </aside>
 
             {/* Main content */}
-            <main className="flex-1">
-                <header className="border-b border-gray-200 bg-white h-14 flex items-center px-6">
-                    {/* breadcrumb placeholder */}
-                    <span className="text-sm text-gray-500 pl-4">{auth.business?.name}</span>
+            <main ref={page} tabIndex={-1} inert={sidebarOpen} className="os-page flex-1">
+                <header className="os-bar">
+                    <button type="button" ref={menuButton} className="os-menu" aria-label="Open menu" aria-controls="owner-menu" aria-expanded={sidebarOpen}
+                            onClick={() => setSidebarOpen(true)}><Menu aria-hidden="true"/></button>
+                    <span>{auth.business?.name}</span>
                 </header>
                 <div className="max-w-6xl mx-auto px-4 py-6">
                     <EmailVerificationBanner/>{/* AGF-S2-22 */}
