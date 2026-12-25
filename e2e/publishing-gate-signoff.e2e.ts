@@ -52,16 +52,16 @@ test.describe("J29 Publishing gate dry run", () => {
         await page.getByRole("link", { name: "Publishing gate" }).click();
         await expect(page.getByRole("heading", { name: "Publishing gate dry run" })).toBeVisible();
         const facts = page.getByRole("region", { name: "Report facts" });
-        await expect(facts).toContainText("Publishing gate: Off");
-        await expect(facts).toContainText("Cut-over: 2020-01-01T00:00:00Z");
-        await expect(page.getByText("This report can't be signed off:")).toHaveCount(0);
+        await expect(facts).toContainText("Publishing gateOff");
+        await expect(facts).toContainText("Jan 1, 2020, 12:00 AM UTC");
+        await expect(page.getByText("No blockers")).toBeVisible();
 
         // the counts are the backend's
         const token = await page.evaluate(() => localStorage.getItem("adminToken"));
         const api = await (await request.get(`${BACKEND}/api/admin/publish-gate/dry-run`, { params: { market: "ET" }, headers: { Authorization: `Bearer ${token}` } })).json();
-        const counts = page.getByRole("region", { name: "Counts" });
-        await expect(counts.getByText("Total restaurants").locator("..")).toContainText(String(api.counts.total));
-        await expect(counts.getByText("Blocked (new, no plan)").locator("..")).toContainText(String(api.counts.blocked));
+        const { exempt, allowed, blocked, errors, total } = api.counts;
+        await expect(page.getByRole("list", { name: "Outcome" }).getByRole("listitem")).toHaveText([`Exempt ${exempt}`, `Allowed ${allowed}`, `Blocked ${blocked}`, `Couldn't evaluate ${errors}`]);
+        expect(exempt + allowed + blocked + errors).toBe(total);
         expect(await seriousViolations(page, "main")).toEqual([]);
 
         // review the sections the sign-off needs (U-4)
@@ -80,7 +80,7 @@ test.describe("J29 Publishing gate dry run", () => {
         await trigger.click();
         const dialog = page.getByRole("dialog", { name: "Sign off the ET dry run" });
         await expect(dialog).toContainText("It does not turn on publishing restrictions");
-        await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+        await expect(dialog).toBeFocused();
         expect(await seriousViolations(page, '[role="dialog"]')).toEqual([]);
         await page.keyboard.press("Escape");
         await expect(dialog).toHaveCount(0);
@@ -93,7 +93,7 @@ test.describe("J29 Publishing gate dry run", () => {
         await expect(result).toContainText("Signed off");
         await expect(result).toContainText("Valid until");
         await expect(facts).toContainText("(valid)");
-        await expect(facts).toContainText("Publishing gate: Off");
+        await expect(facts).toContainText("Publishing gateOff");
 
         await page.getByRole("link", { name: "Audit log" }).click();
         await expect(page.getByRole("table", { name: "Audit log" })).toContainText("PUBLISH_DRY_RUN_SIGNED_OFF");
@@ -102,7 +102,7 @@ test.describe("J29 Publishing gate dry run", () => {
     test("on a phone the page stays accessible", async ({ browser }) => {
         const page = await adminPage(browser, 375);
         await page.goto("/super-admin/publishing-gate");
-        await expect(page.getByRole("region", { name: "Counts" })).toBeVisible();
+        await expect(page.getByRole("list", { name: "Outcome" })).toBeVisible();
         expect(await seriousViolations(page, "main")).toEqual([]);
     });
 });

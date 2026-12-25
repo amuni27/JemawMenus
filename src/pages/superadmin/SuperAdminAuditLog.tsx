@@ -1,70 +1,33 @@
-import { useEffect, useState } from 'react';
+import { Fragment } from 'react';
 import { adminApi, type AdminAuditPage } from '../../api/adminApi';
 import { errorMessage } from '../../utils/errorMessage';
+import { AdminTable, Empty, Failed, PageHead, Pager, Pill, Waiting } from './AdminParts';
+import { statusWord } from './adminFormat';
+import { actionWords } from './auditText';
+import { useAdminList, type Loader } from './useAdminList';
 
-// AGF E4-M1: read-only audit log, newest first, 25 per page.
+// AGF E4-M1: read-only audit log, newest first, 25 per page. AGF-S2-54: the action in plain words, with its exact code below.
 
 const SIZE = 25;
+const load: Loader<AdminAuditPage> = (page) => adminApi.auditEvents(page, SIZE);
+/** Lets a long code or address wrap after its separators instead of in the middle of a word; copying it gives the exact text */
+const breakAfter = (mark: string, text: string) => text.split(mark).map((part, k) => <Fragment key={k}>{k > 0 && <>{mark}<wbr /></>}{part}</Fragment>);
 
 export default function SuperAdminAuditLog() {
-  const [page, setPage] = useState(0);
-  const [data, setData] = useState<AdminAuditPage | null>(null);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    let alive = true;
-    adminApi.auditEvents(page, SIZE).then(
-      (res) => alive && setData(res.data),
-      (err) => alive && setError(errorMessage(err, "Couldn't load the audit log."))
-    );
-    return () => { alive = false; };
-  }, [page]);
-
-  const lastPage = data ? Math.max(0, Math.ceil(data.total / SIZE) - 1) : 0;
-
+  const { data, error, page, go, retry } = useAdminList(load);
   return (
-    <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-      <h1 className="text-xl font-bold text-gray-900">Audit log</h1>
-      {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
-      {!error && !data && <p className="mt-3 text-sm text-gray-500">Loading…</p>}
-      {data && data.items.length === 0 && <p className="mt-3 text-sm text-gray-600">No audit events yet.</p>}
-      {data && data.items.length > 0 && (
-        <>
-          {/* focusable, so keyboard users can scroll the table sideways on narrow screens (axe scrollable-region-focusable) */}
-          <div role="region" aria-label="Audit log table (scrolls sideways)" tabIndex={0}
-               className="mt-4 overflow-x-auto rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-900">
-            <table aria-label="Audit log" className="min-w-full text-left text-sm">
-              <thead>
-                <tr className="border-b text-gray-600">
-                  <th scope="col" className="py-2 pr-4 font-semibold">Time</th>
-                  <th scope="col" className="py-2 pr-4 font-semibold">Actor</th>
-                  <th scope="col" className="py-2 pr-4 font-semibold">Action</th>
-                  <th scope="col" className="py-2 pr-4 font-semibold">Outcome</th>
-                  <th scope="col" className="py-2 pr-4 font-semibold">Detail</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.items.map((e) => (
-                  <tr key={e.id} className="border-b last:border-0">
-                    <td className="py-2 pr-4 whitespace-nowrap">{new Date(e.occurredAt).toLocaleString()}</td>
-                    <td className="py-2 pr-4">{e.actorLabel}</td>
-                    <td className="py-2 pr-4 font-mono text-xs">{e.action}</td>
-                    <td className={`py-2 pr-4 ${e.outcome === 'FAILURE' ? 'text-red-700' : 'text-emerald-700'}`}>{e.outcome}</td>
-                    <td className="py-2 pr-4 text-gray-600">{e.detail ?? ''}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="mt-4 flex items-center justify-between text-sm">
-            <button type="button" disabled={page === 0} onClick={() => setPage((p) => p - 1)}
-                    className="rounded-lg border px-3 py-1.5 disabled:opacity-50">Newer</button>
-            <span className="text-gray-600">Page {page + 1} of {lastPage + 1}</span>
-            <button type="button" disabled={page >= lastPage} onClick={() => setPage((p) => p + 1)}
-                    className="rounded-lg border px-3 py-1.5 disabled:opacity-50">Older</button>
-          </div>
-        </>
-      )}
-    </section>
+    <div className="sa-stack">
+      <PageHead title="Audit log" lead="Important admin and owner actions, newest first." />
+      <section className="sa-card" aria-label="Audit log entries">
+        {error ? <Failed text={errorMessage(error, "Couldn't load the audit log.")} onRetry={retry} /> : !data ? <Waiting /> : data.items.length === 0 ? <Empty>No audit events yet.</Empty> : (
+          <>
+            <AdminTable label="Audit log" look="wide" title={1} cols={['Time', 'Action', 'Actor', 'Outcome', 'Detail']} rows={data.items.map((e) => ({ id: e.id, cells: [
+              <span className="sa-money">{new Date(e.occurredAt).toLocaleString('en-US')}</span>, <>{actionWords(e.action)}<code className="sa-code">{breakAfter('_', e.action)}</code></>,
+              <span className="sa-whole">{breakAfter('@', e.actorLabel)}</span>, <Pill tone={e.outcome === 'FAILURE' ? 'bad' : 'good'}>{statusWord(e.outcome)}</Pill>, <span className="sa-soft">{e.detail || '–'}</span>] }))} />
+            <Pager page={page} size={SIZE} total={data.total} onGo={go} names={['Newer', 'Older']} />
+          </>
+        )}
+      </section>
+    </div>
   );
 }

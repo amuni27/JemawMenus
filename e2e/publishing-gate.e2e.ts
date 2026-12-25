@@ -16,6 +16,6 @@ test.describe("J29b Publishing gate dry run without a cut-over", () => {
 
         await expect(page.getByRole("alert")).toContainText("Cut-over date not configured");
         await expect(page.getByRole("button", { name: /^Sign off ET/ })).toBeDisabled();
-        await expect(page.getByRole("region", { name: "Report facts" })).toContainText("Publishing gate: Off");
+        await expect(page.getByRole("region", { name: "Report facts" })).toContainText("Publishing gateOff");
     });
 });
