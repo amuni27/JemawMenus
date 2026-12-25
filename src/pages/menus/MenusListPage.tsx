@@ -103,13 +103,7 @@ export default function MenusListPage() {
 
             {/* Header */}
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <nav className="mb-1 text-sm text-gray-500">
-                    Venue
-                    <span className="mx-1">/</span>
-                    <span>menus</span>
-                    <h2 className="text-2xl font-bold">Menus</h2>
-                </nav>
-
+                <h2 className="text-2xl font-bold">Menus</h2>
 
                 <Link
                     to={`/${tenantSlug}/admin/menus/new`}

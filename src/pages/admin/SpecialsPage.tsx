@@ -145,7 +145,6 @@ export default function SpecialsPage() {
         <div className="space-y-6">
             <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
-                    <nav className="mb-1 text-sm text-gray-500">Venue <span className="mx-1">/</span> Specials</nav>
                     <h2 className="text-2xl font-bold text-gray-900">Specials</h2>
                     <p className="mt-1 text-sm text-gray-600">Offer a dish at a lower price for a time. Times use your restaurant's time zone.</p>
                 </div>

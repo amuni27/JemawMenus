@@ -76,12 +76,7 @@ export default function AccountPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div>
-        <nav className="mb-1 text-sm text-gray-500">
-          Venue <span className="mx-1">/</span> Account
-        </nav>
-        <h2 className="text-2xl font-bold text-gray-900">Account &amp; Settings</h2>
-      </div>
+      <h2 className="text-2xl font-bold text-gray-900">Account &amp; Settings</h2>
 
       {/* AGF-S2-35 (Defect F2): a shrinkable phone column, so long values (e.g. the guest link) can't widen the page */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
