@@ -24,15 +24,32 @@ export function qrFileName(name: string, ext: "png" | "svg"): string {
     return `${slug || "menu"}-qr.${ext}`;
 }
 
-function panel({ name, logoUrl, url, qrSvg }: PrintKitInput, flipped = false): string {
+/** AGF-S2-60: the white border scanners expect, four modules on every side. For downloaded files; print pages have their own. */
+export function withQuietZone(qrSvg: string): string {
+    const modules = Number(/ viewBox="0 0 (\d+) \1"/.exec(qrSvg)?.[1]);
+    if (!modules) throw new Error("Unexpected QR drawing");
+    const size = modules + 8;
+    return qrSvg.replace(/ viewBox="[^"]*"([^>]*)>/, ` viewBox="-4 -4 ${size} ${size}"$1><rect x="-4" y="-4" width="${size}" height="${size}" fill="#ffffff"/>`);
+}
+
+/** A logo is printed only from an http(s) address */
+export const printableLogo = (logoUrl?: string | null) => (logoUrl && /^https?:\/\//i.test(logoUrl) ? logoUrl : null);
+
+/** AGF-S2-60: longer names print smaller on the table tent, so each half keeps its height */
+export function tentNameSize(name: string): "" | "long" | "xlong" {
+    const length = Array.from(name).length;
+    return length > 120 ? "xlong" : length > 60 ? "long" : "";
+}
+
+function panel({ name, logoUrl, url, qrSvg }: PrintKitInput, flipped = false, nameSize = ""): string {
     // A logo that fails to load is dropped, so the name and QR still print (AC8)
-    const logo = logoUrl && /^https?:\/\//i.test(logoUrl)
-        ? `<img class="logo" src="${escapeHtml(logoUrl)}" alt="" onerror="this.remove()" />`
+    const logo = printableLogo(logoUrl)
+        ? `<img class="logo" src="${escapeHtml(printableLogo(logoUrl)!)}" alt="" onerror="this.remove()" />`
         : "";
     return `
       <div class="panel${flipped ? " flipped" : ""}">
         ${logo}
-        <div class="name">${escapeHtml(name)}</div>
+        <div class="name${nameSize && ` ${nameSize}`}">${escapeHtml(name)}</div>
         <div class="scan">Scan to see our menu</div>
         <div class="qr">${qrSvg}</div>
         <div class="url">${escapeHtml(url)}</div>
@@ -79,17 +96,23 @@ export function a5SheetHtml(input: PrintKitInput): string {
 /**
  * A4 landscape table tent: two identical panels with a fold line between them. The top panel is upside down, so
  * after folding along the line and standing the card up, both sides read the right way round.
+ * AGF-S2-60: both halves have the same fixed height, so a logo no longer pushes the second code onto another sheet.
  */
 export function tableTentHtml(input: PrintKitInput): string {
+    const nameSize = tentNameSize(input.name);
     return page(
         `${input.name} – QR menu (table tent)`,
         `@page { size: A4 landscape; margin: 0; }
       .tent { width: 297mm; height: 210mm; display: flex; flex-direction: column; }
-      .tent .panel { flex: 1; gap: 2.5mm; }
+      .tent .panel { flex: 1 1 0; min-height: 0; gap: 2mm; }
+      .tent .logo { max-width: 60mm; max-height: 12mm; }
+      .tent .name { max-width: 250mm; }
+      .tent .name.long { font-size: 12pt; }
+      .tent .name.xlong { font-size: 8pt; }
       .tent .qr { width: 58mm; height: 58mm; padding: 4mm; }
       .flipped { transform: rotate(180deg); }
       .fold { border-top: 0.4mm dashed #888; position: relative; }
       .fold span { position: absolute; right: 8mm; top: -4mm; font-size: 7pt; color: #888; background: #fff; padding: 0 2mm; }`,
-        `<div class="tent">${panel(input, true)}<div class="fold"><span>Fold here</span></div>${panel(input)}</div>`,
+        `<div class="tent">${panel(input, true, nameSize)}<div class="fold"><span>Fold here</span></div>${panel(input, false, nameSize)}</div>`,
     );
 }

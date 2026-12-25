@@ -1,9 +1,17 @@
-import {useMemo, useRef} from "react";
-import Button from "../../components/ui/Button";
-import {publicMenuUrl} from "../../utils/publicMenuUrl";
-import {a5SheetHtml, qrFileName, tableTentHtml} from "../../utils/printKit";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Link } from "react-router-dom";
 import QRCode from "react-qr-code";
-import {useAuth} from "../../app/context/AuthContext";
+import { Check, CircleAlert, CircleCheck, Copy, Download, ExternalLink, Image as Picture, LoaderCircle, PenTool, Printer, RotateCcw, TriangleAlert } from "lucide-react";
+import menuApi from "../../api/menuApi";
+import { useAuth } from "../../app/context/AuthContext";
+import PrintPreview from "../../components/qr/PrintPreview";
+import { menuStatus } from "../../utils/menuStatus";
+import { a5SheetHtml, printableLogo, qrFileName, tableTentHtml, withQuietZone } from "../../utils/printKit";
+import { publicMenuUrl } from "../../utils/publicMenuUrl";
+import "../../components/qr/qrPage.css";
+
+// AGF-S2-20, S2-60 (Concept B): the code with its address, then print and download. Every action says what happened. The page says
+// only what it knows: a print page "opened", and "Menu coming soon" only when the menus confirm it.
 
 function downloadBlob(blob: Blob, filename: string) {
     const url = URL.createObjectURL(blob);
@@ -16,188 +24,205 @@ function downloadBlob(blob: Blob, filename: string) {
     URL.revokeObjectURL(url);
 }
 
-function svgToPngDataUrl(svgEl: SVGSVGElement, sizePx = 1024): Promise<string> {
-    return new Promise((resolve, reject) => {
-        try {
-            const serializer = new XMLSerializer();
-            const svgString = serializer.serializeToString(svgEl);
+const svgFile = (svg: string) => new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
 
-            const svgBlob = new Blob([svgString], {type: "image/svg+xml;charset=utf-8"});
-            const svgUrl = URL.createObjectURL(svgBlob);
+async function pngFile(svg: string, size = 1024): Promise<Blob> {
+    const url = URL.createObjectURL(svgFile(svg));
+    try {
+        const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+            const image = new Image();
+            image.onload = () => resolve(image);
+            image.onerror = () => reject(new Error("The QR drawing couldn't be read"));
+            image.src = url;
+        });
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) throw new Error("Canvas not supported");
+        ctx.fillStyle = "#ffffff"; // a PNG would otherwise be transparent
+        ctx.fillRect(0, 0, size, size);
+        ctx.drawImage(img, 0, 0, size, size);
+        return await new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("No image"))), "image/png"));
+    } finally {
+        URL.revokeObjectURL(url);
+    }
+}
 
-            const img = new Image();
-            img.onload = () => {
-                const canvas = document.createElement("canvas");
-                canvas.width = sizePx;
-                canvas.height = sizePx;
+type Said = { text: string; bad?: boolean; turn: number } | null;
+const PRINTED = "The print page opened in a new window.";
 
-                const ctx = canvas.getContext("2d");
-                if (!ctx) {
-                    URL.revokeObjectURL(svgUrl);
-                    reject(new Error("Canvas not supported"));
-                    return;
-                }
+/** Always present, so screen readers notice the new text; `turn` announces the same words again */
+const Message = ({ said }: { said: Said }) => (
+    <p role="status" className={`qr-said ${said?.bad ? "qr-bad" : ""}`}>
+        {said && <span key={said.turn}>{said.bad ? <CircleAlert aria-hidden="true" /> : <CircleCheck aria-hidden="true" />}{said.text}</span>}
+    </p>
+);
 
-                // White background so PNG isn't transparent
-                ctx.fillStyle = "#ffffff";
-                ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-                // Draw image scaled to canvas
-                ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-
-                const pngUrl = canvas.toDataURL("image/png");
-                URL.revokeObjectURL(svgUrl);
-                resolve(pngUrl);
-            };
-
-            img.onerror = () => {
-                URL.revokeObjectURL(svgUrl);
-                reject(new Error("Failed to convert SVG to PNG"));
-            };
-
-            img.src = svgUrl;
-        } catch (e) {
-            reject(e);
-        }
-    });
+function Action({ title, text, preview, icon, end, busy, onClick }: { title: string; text: string; preview?: ReactNode; icon?: ReactNode; end: ReactNode; busy?: boolean; onClick: () => void }) {
+    const id = useId();
+    return (
+        <li>
+            <button type="button" className={preview ? "qr-act qr-see" : "qr-act"} aria-labelledby={`${id}t`} aria-describedby={`${id}d`} aria-disabled={busy || undefined} onClick={onClick}>
+                {preview}
+                <span className="qr-row">
+                    {icon && <span className="qr-chip">{icon}</span>}
+                    <span><b id={`${id}t`}>{title}</b><small id={`${id}d`}>{text}</small></span>
+                    {busy ? <LoaderCircle className="qr-spin" aria-hidden="true" /> : end}
+                </span>
+            </button>
+        </li>
+    );
 }
 
 export default function QRPage() {
-    const auth = useAuth();
+    const { business, loading, refresh } = useAuth();
+    const id = business?.id;
+    const name = business?.name ?? "Venue";
+    const heading = useRef<HTMLHeadingElement>(null);
+    const code = useRef<HTMLDivElement>(null); // around <QRCode>, whose ref typing doesn't fit; the previews have codes of their own
+    const working = useRef(false);
 
-    // ✅ Wrap ref (NOT svg ref) – avoids react-qr-code ref typing issue
-    const qrWrapRef = useRef<HTMLDivElement | null>(null);
+    const [noMenu, setNoMenu] = useState(false);
+    const [badLogo, setBadLogo] = useState<string | null>(null);
+    const [link, setLink] = useState<Said>(null);
+    const [print, setPrint] = useState<Said>(null);
+    const [download, setDownload] = useState<Said>(null);
+    const [busy, setBusy] = useState(false);
 
-    const businessName = auth.business?.name ?? "Venue";
-    const businessId = auth.business?.id;
-    const logoUrl = auth.business?.logoUrl ?? null;
+    useEffect(() => {
+        if (!id) return;
+        let alive = true;
+        menuApi.listMenus().then(
+            ({ data }: { data?: unknown }) => alive && setNoMenu(Array.isArray(data) && !data.some((m) => menuStatus(m) === "Live")),
+            () => { /* unknown: nothing is claimed */ });
+        return () => { alive = false; };
+    }, [id]);
+
+    const say = (set: typeof setLink, text: string, bad = false) => set((last) => ({ text, bad, turn: (last?.turn ?? 0) + 1 }));
 
     // AGF-S2-20 / D2: the configured guest menu address; null when the configuration is invalid (fail closed)
-    const qrValue = useMemo(() => (businessId ? publicMenuUrl(businessId) : null), [businessId]);
-
-    const getSvgEl = (): SVGSVGElement | null => {
-        return (qrWrapRef.current?.querySelector("svg") as SVGSVGElement | null) ?? null;
+    const url = id ? publicMenuUrl(id) : null;
+    const logo = printableLogo(business?.logoUrl);
+    const shownLogo = logo === badLogo ? null : logo;
+    const onLogoError = () => setBadLogo(logo);
+    const drawing = () => {
+        const svg = code.current?.querySelector("svg");
+        if (!svg) throw new Error("No QR code on the page");
+        return new XMLSerializer().serializeToString(svg);
     };
 
-    const handleDownloadSvg = () => {
-        const svgEl = getSvgEl();
-        if (!svgEl) return;
-
-        const serializer = new XMLSerializer();
-        const svgString = serializer.serializeToString(svgEl);
-
-        const blob = new Blob([svgString], {type: "image/svg+xml;charset=utf-8"});
-        downloadBlob(blob, qrFileName(businessName, "svg"));
+    const copy = async () => {
+        try {
+            await navigator.clipboard.writeText(url!);
+            say(setLink, "Link copied.");
+        } catch {
+            say(setLink, "Couldn't copy the link. Select it and copy it yourself.", true);
+        }
     };
-
-    const handleDownloadPng = async () => {
-        const svgEl = getSvgEl();
-        if (!svgEl) return;
-
-        // 1024px looks sharp for print
-        const pngDataUrl = await svgToPngDataUrl(svgEl, 1024);
-
-        // Convert dataURL to Blob
-        const res = await fetch(pngDataUrl);
-        const blob = await res.blob();
-        downloadBlob(blob, qrFileName(businessName, "png"));
-    };
-
-    // AGF-S2-20: A5 sheet or table tent, built from the on-screen QR with escaped content
-    const handlePrint = (layout: "a5" | "tent") => {
-        const svgEl = getSvgEl();
-        if (!svgEl || !qrValue) return;
-
-        const input = {name: businessName, logoUrl, url: qrValue, qrSvg: new XMLSerializer().serializeToString(svgEl)};
+    const onPrint = (layout: "a5" | "tent") => {
+        const input = { name, logoUrl: business?.logoUrl ?? null, url: url!, qrSvg: drawing() };
         const html = layout === "a5" ? a5SheetHtml(input) : tableTentHtml(input);
-
-        const win = window.open("", "_blank", "width=900,height=700");
-        if (!win) return;
+        const win = window.open("", "_blank", "width=900,height=700"); // straight from the click, or browsers block it
+        if (!win) return say(setPrint, "Your browser blocked the print window. Allow pop-ups for this site, then try again.", true);
         win.document.open();
         win.document.write(html);
         win.document.close();
+        say(setPrint, PRINTED);
+    };
+    const onSvg = () => {
+        try {
+            downloadBlob(svgFile(withQuietZone(drawing())), qrFileName(name, "svg"));
+            say(setDownload, "File downloaded.");
+        } catch {
+            say(setDownload, "The file couldn't be created. Try again, or download the PNG.", true);
+        }
+    };
+    const onPng = async () => {
+        if (working.current) return;
+        working.current = true;
+        setBusy(true);
+        setDownload(null);
+        try {
+            downloadBlob(await pngFile(withQuietZone(drawing())), qrFileName(name, "png"));
+            say(setDownload, "Image downloaded.");
+        } catch {
+            say(setDownload, "The image couldn't be created. Try again, or download the SVG.", true);
+        } finally {
+            working.current = false;
+            setBusy(false);
+        }
+    };
+    const onRetry = () => {
+        heading.current?.focus(); // the button disappears with its message
+        void refresh();
     };
 
-    return (
-        <div className="w-full">
-            {/* Header */}
-            <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                <h2 className="text-2xl font-bold">QR Code</h2>
-
-                {qrValue && (
-                    <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:flex-wrap lg:w-auto lg:justify-end">
-                        <Button variant="secondary" className="w-full sm:w-auto" onClick={handleDownloadPng}>
-                            Download PNG
-                        </Button>
-                        <Button variant="secondary" className="w-full sm:w-auto" onClick={handleDownloadSvg}>
-                            Download SVG
-                        </Button>
-                        <Button className="w-full sm:w-auto" onClick={() => handlePrint("a5")}>
-                            Print A5 sheet
-                        </Button>
-                        <Button className="w-full sm:w-auto" onClick={() => handlePrint("tent")}>
-                            Print table tent
-                        </Button>
-                    </div>
-                )}
-            </div>
-
-            {!qrValue ? (
-                <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-                    The guest menu address isn't configured correctly. Contact support.
-                </p>
-            ) : (
-            <div className="grid gap-6 lg:grid-cols-[320px_1fr]">
-                {/* QR card */}
-                <aside className="flex justify-center lg:justify-start">
-                    <div className="w-full max-w-sm rounded-lg border border-gray-200 bg-white p-5 shadow-lg sm:p-6">
-                        <p className="text-sm font-medium text-gray-900">Scan to open menu</p>
-                        <p className="mt-1 text-xs text-gray-500">Customers can scan this QR</p>
-
-                        <div className="mt-4 flex justify-center">
-                            {/* ✅ ref goes here (wrapper), not on <QRCode /> */}
-                            <div ref={qrWrapRef} className="w-full max-w-[260px]">
-                                <QRCode value={qrValue} className="h-auto w-full" level="M"/>
-                            </div>
-                        </div>
-
-                        <div className="mt-4 break-all rounded-md bg-gray-50 p-3 text-xs text-gray-600">
-
-                            <a
-                                href={qrValue}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="text-blue-600 underline hover:text-blue-800"
-                            >
-                                {qrValue}
-                            </a>
-                        </div>
-                    </div>
-                </aside>
-
-                {/* Right content */}
-                <section className="rounded-lg border border-gray-200 bg-white p-5 shadow-sm sm:p-6">
-                    <h3 className="text-base font-semibold text-gray-900">Tips</h3>
-                    <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-gray-600">
-                        <li>
-                            Use <b>PNG</b> for sharing on WhatsApp and social media.
-                        </li>
-                        <li>
-                            Use <b>SVG</b> for best quality in design tools.
-                        </li>
-                        <li>
-                            <b>Print A5 sheet</b> makes one sign per page with your logo and name.
-                        </li>
-                        <li>
-                            <b>Print table tent</b> prints on A4 landscape: fold along the dashed line and stand it on the table.
-                        </li>
-                        <li>
-                            The QR code opens your guest menu at the address shown under it.
-                        </li>
-                    </ul>
-                </section>
-            </div>
-            )}
+    const page = (content: ReactNode) => (
+        <div className="qr-page">
+            <div className="qr-head"><h2 ref={heading} tabIndex={-1}>QR Code</h2><p>Put it on tables, at the door or online. Guests scan it to open your menu.</p></div>
+            {content}
         </div>
     );
+
+    if (!id) return page(loading
+        ? <><p role="status" className="qr-sr">Loading your QR code</p><div className="qr-two" aria-hidden="true"><div className="qr-s"><i className="qr-bone" /></div><div className="qr-stack"><div className="qr-s"><i className="qr-bone" /></div></div></div></>
+        : <div role="alert" className="qr-note qr-red"><CircleAlert aria-hidden="true" /><div><b>Your restaurant couldn't be loaded</b>Check your connection and try again. Codes you already printed keep working.</div>
+            <button type="button" className="qr-btn" onClick={onRetry}><RotateCcw aria-hidden="true" />Try again</button></div>);
+    if (!url) return page(
+        <div role="alert" className="qr-note qr-red"><CircleAlert aria-hidden="true" /><div><b>Your QR code can't be shown</b>The guest menu address isn't configured correctly. Contact support.</div></div>);
+
+    const preview = (layout: "a5" | "tent") => <PrintPreview layout={layout} name={name} logo={shownLogo} url={url} onLogoError={onLogoError} />;
+    return page(<>
+        {noMenu && (
+            <div className="qr-note"><TriangleAlert aria-hidden="true" /><div><b>Guests who scan now see “Menu coming soon”</b>No menu is both published and public. You can already print; the code won't change.</div>
+                <Link className="qr-btn" to={`/${id}/admin/menus`}>Go to Menus</Link></div>
+        )}
+        <div className="qr-two">
+            <section className="qr-s qr-card" aria-label="Your QR code">
+                <div className="qr-who">
+                    {shownLogo ? <img src={shownLogo} alt="" onError={onLogoError} /> : <span aria-hidden="true">{Array.from(name.trim() || "?")[0].toUpperCase()}</span>}
+                    <div><h3>{name}</h3><p>This code opens your guest menu</p></div>
+                </div>
+                <div className="qr-code"><div ref={code} role="img" aria-label={`QR code that opens the guest menu of ${name}`}><QRCode value={url} level="M" aria-hidden="true" /></div></div>
+                <div className="qr-address">
+                    <p id="qr-address">Guest menu address<span className="qr-sr">, opens in a new tab</span></p>
+                    <a className="qr-url" href={url} target="_blank" rel="noopener noreferrer" aria-describedby="qr-address">{url}</a>
+                </div>
+                <div>
+                    <div className="qr-links">
+                        <button type="button" className="qr-btn" onClick={copy}>{link && !link.bad ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}Copy link</button>
+                        <a className="qr-btn" href={url} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />Open guest menu<span className="qr-sr"> (new tab)</span></a>
+                    </div>
+                    <Message said={link} />
+                </div>
+            </section>
+            <div className="qr-stack">
+                <section className="qr-s" aria-labelledby="qr-print">
+                    <h3 id="qr-print">Print</h3>
+                    <ul className="qr-acts">
+                        <Action title="Print A5 sheet" text="A sign for the door, counter or wall" preview={preview("a5")} end={<Printer aria-hidden="true" />} onClick={() => onPrint("a5")} />
+                        <Action title="Print table tent" text="On A4 landscape: fold along the line, stand it on the table" preview={preview("tent")} end={<Printer aria-hidden="true" />} onClick={() => onPrint("tent")} />
+                    </ul>
+                    <Message said={print} />
+                </section>
+                <section className="qr-s" aria-labelledby="qr-download">
+                    <h3 id="qr-download">Download</h3>
+                    <ul className="qr-acts qr-files">
+                        <Action title="Download PNG" text={busy ? "Creating the image…" : "Image for WhatsApp, Telegram and social media"} icon={<Picture aria-hidden="true" />} end={<Download aria-hidden="true" />} busy={busy} onClick={onPng} />
+                        <Action title="Download SVG" text="Stays sharp at any size, for designers and print shops" icon={<PenTool aria-hidden="true" />} end={<Download aria-hidden="true" />} onClick={onSvg} />
+                    </ul>
+                    <Message said={download} />
+                </section>
+            </div>
+        </div>
+        <section className="qr-s qr-tips" aria-labelledby="qr-tips">
+            <h3 id="qr-tips">Tips</h3>
+            <ul>
+                <li><Check aria-hidden="true" /><b>Scan a printed code</b> with your phone before you print many.</li>
+                <li><Check aria-hidden="true" /><b>Leave white space around the code.</b> Don't put it edge to edge on a dark or patterned background.</li>
+                <li><Check aria-hidden="true" /><b>Print at 100%.</b> Choose A5 or A4 paper, and don't fit to page.</li>
+                <li><Check aria-hidden="true" /><b>Changed your menu?</b> The code stays the same. You don't need to print again.</li>
+            </ul>
+        </section>
+    </>);
 }
