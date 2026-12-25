@@ -35,6 +35,15 @@ describe("NotFound", () => {
         expect(screen.getByRole("link", { name: "Back to the menu" }).getAttribute("href")).toBe("/biz-1/menu");
     });
 
+    // AGF-S2-46: only the dish's page uses Classic's green (or the palette); the others keep the Agafari rose
+    it.each([["item", "Back to the menu"], ["restaurant", "Go to the Agafari home page"], ["public", "Go to the home page"], ["owner", "Go to your dashboard"]] as const)("%s: accent color", (context, action) => {
+        renderNotFound(context === "item" ? <NotFound context="item" businessId="biz-1" /> : <NotFound context={context} />);
+        const classes = screen.getByRole("link", { name: action }).className + " " + screen.getByText("AGAFARI MENU").className;
+        const [own, other] = context === "item" ? ["emerald", "rose"] : ["rose", "emerald"];
+        expect(classes).toMatch(new RegExp(`bg-${own}-.*text-${own}-`));
+        expect(classes).not.toContain(other);
+    });
+
     it("owner: links to the signed-in owner's own dashboard, never the URL's business", () => {
         renderNotFound(<NotFound context="owner" />, "/someone-else/admin/whatever");
         expect(screen.getByRole("heading", { level: 2, name: "We can't find that page" })).toBeTruthy();

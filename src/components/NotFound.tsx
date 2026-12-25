@@ -1,13 +1,13 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../app/context/AuthContext.tsx";
-import { statusPrimaryClass, statusSecondaryClass } from "./statusStyles.ts";
+import { statusGuestClass, statusPrimaryClass, statusSecondaryClass } from "./statusStyles.ts";
 
 /**
  * AGF-S2-33: Agafari-branded status screens. `StatusCard` is the shared layout (accessible heading focused on load,
  * no technical detail); `NotFound` picks the message and the way forward for the context.
  */
-export function StatusCard({ caption, title, text, actions, embedded = false, headingLevel = 1 }: {
+export function StatusCard({ caption, title, text, actions, embedded = false, headingLevel = 1, accent = "text-rose-600" }: {
     caption?: string;
     /** 2 inside the admin layout, whose sidebar already has the page's h1 */
     headingLevel?: 1 | 2;
@@ -16,6 +16,8 @@ export function StatusCard({ caption, title, text, actions, embedded = false, he
     actions: ReactNode;
     /** Inside an existing page (guest menu, admin layout): no full-screen wrapper */
     embedded?: boolean;
+    /** The label's color */
+    accent?: string;
 }) {
     const headingRef = useRef<HTMLHeadingElement | null>(null);
     const Heading = headingLevel === 2 ? "h2" : "h1";
@@ -26,7 +28,7 @@ export function StatusCard({ caption, title, text, actions, embedded = false, he
 
     const card = (
         <div className="mx-auto w-full max-w-md rounded-2xl bg-white p-6 text-center shadow-lg sm:p-8">
-            <p className="mp-brand-text text-sm font-bold tracking-wide text-rose-600">AGAFARI MENU</p>
+            <p className={`text-sm font-bold tracking-wide ${accent}`}>AGAFARI MENU</p>
             {caption && <p className="mt-4 text-xs font-medium uppercase tracking-wide text-gray-500">{caption}</p>}
             <Heading ref={headingRef} tabIndex={-1} className="mt-2 text-2xl font-bold text-gray-900 focus:outline-none">
                 {title}
@@ -88,10 +90,11 @@ export default function NotFound(props: Props) {
             return (
                 <StatusCard
                     embedded
+                    accent="mp-brand-text text-emerald-700"
                     caption={caption}
                     title="This dish isn't on the menu right now"
                     text="It may have been removed or hidden by the restaurant."
-                    actions={<Link to={`/${props.businessId}/menu`} className={primary}>Back to the menu</Link>}
+                    actions={<Link to={`/${props.businessId}/menu`} className={statusGuestClass}>Back to the menu</Link>}
                 />
             );
         case "owner":
