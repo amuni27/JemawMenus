@@ -126,7 +126,7 @@ test.describe("J28 Plan selection after sign-in", () => {
         const planRead = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/plan");
         await page.goto(`/${owner.businessId}/admin/menus`); // phone width: the sidebar links are off-screen
         expect((await planRead).status()).toBe(200);
-        await expect(page.getByRole("heading", { name: "Menus" })).toBeVisible();
+        await expect(page.getByRole("heading", { name: "Menus", exact: true })).toBeVisible();
         await expect(reminder(page)).toHaveCount(0);
 
         const again = await signInFresh(browser, owner);
@@ -148,7 +148,7 @@ test.describe("J28 Plan selection after sign-in", () => {
         const planRead = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/plan");
         await page.reload();
         expect((await planRead).status()).toBe(200);
-        await expect(page.getByRole("heading", { name: "Menus" })).toBeVisible();
+        await expect(page.getByRole("heading", { name: "Menus", exact: true })).toBeVisible();
         await expect(reminder(page)).toHaveCount(0); // dismissed for this browser session
 
         await page.goto(`/${owner.businessId}/admin/plans`);

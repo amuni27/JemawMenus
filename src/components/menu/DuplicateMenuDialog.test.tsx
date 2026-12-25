@@ -112,4 +112,47 @@ describe("DuplicateMenuDialog", () => {
         expect(onClose).toHaveBeenCalledTimes(2);
         expect(duplicateMenu).not.toHaveBeenCalled();
     });
+
+    // AGF-S2-56
+    it("says which type the copy keeps", () => {
+        renderDialog({ ...menu, menuTypeName: "Lunch" } as typeof menu);
+
+        expect(screen.getByText(/The new menu keeps the type Lunch unless you change it later in “Edit details”\./)).toBeTruthy();
+    });
+
+    it("keeps Tab inside, blocks the page behind, and gives the focus back", () => {
+        const opener = document.body.appendChild(document.createElement("button"));
+        opener.focus();
+        const name = renderDialog();
+        const dialog = screen.getByRole("dialog"), action = screen.getByRole("button", { name: "Duplicate" });
+
+        expect(opener.hasAttribute("inert")).toBe(true);
+        action.focus();
+        fireEvent.keyDown(action, { key: "Tab" });
+        expect(document.activeElement).toBe(dialog.querySelector("button")); // ×, the first control
+        fireEvent.keyDown(document.activeElement!, { key: "Tab", shiftKey: true });
+        expect(document.activeElement).toBe(action);
+        name.blur(); action.blur(); // the focus fell out, for example when a button was disabled
+        fireEvent.keyDown(document.body, { key: "Tab" });
+        expect(dialog.contains(document.activeElement)).toBe(true);
+
+        cleanup();
+        expect(opener.hasAttribute("inert")).toBe(false);
+        expect(document.activeElement).toBe(opener);
+        opener.remove();
+    });
+
+    it("keeps the focus inside while duplicating, and returns it to the name after a failure", async () => {
+        let fail: (e: unknown) => void = () => {};
+        duplicateMenu.mockReturnValue(new Promise((_, r) => { fail = r; }));
+        const name = renderDialog();
+
+        fireEvent.submit(name.form!);
+        await screen.findByRole("button", { name: "Duplicating…" });
+        expect(document.activeElement).toBe(screen.getByRole("dialog"));
+
+        fail({ response: { status: 404, data: { message: "Menu not found" } } });
+        await screen.findByRole("alert");
+        expect(document.activeElement).toBe(name);
+    });
 });

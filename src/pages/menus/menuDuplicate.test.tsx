@@ -40,16 +40,29 @@ function renderPage() {
     );
 }
 
-async function duplicateButtons(name: string) {
-    return screen.findAllByRole("button", { name: `Duplicate ${name}` });
+async function moreButtons(name: string) {
+    // AGF-S2-56: inside "More" (one per menu in the table and one in the cards)
+    return screen.findAllByRole("button", { name: `More actions for ${name}` });
+}
+async function openDuplicate(name: string, at = 0) {
+    const more = (await moreButtons(name))[at];
+    fireEvent.click(more);
+    fireEvent.click(screen.getByRole("button", { name: `Duplicate ${name}` }));
+    return more;
 }
 
 describe("Duplicate on the Menus list", () => {
     it("has a Duplicate action named after each menu (phone cards and desktop table)", async () => {
         renderPage();
 
-        expect(await duplicateButtons("All-Day Menu")).toHaveLength(2);
-        expect(await duplicateButtons("Breakfast")).toHaveLength(2);
+        for (const name of ["All-Day Menu", "Breakfast"]) {
+            expect(await moreButtons(name)).toHaveLength(2);
+            for (const more of await moreButtons(name)) {
+                fireEvent.click(more);
+                expect(screen.getAllByRole("button", { name: `Duplicate ${name}` })).toHaveLength(1);
+                fireEvent.click(more);
+            }
+        }
     });
 
     it("duplicates the chosen menu, opens the copy and reports what was copied", async () => {
@@ -58,7 +71,7 @@ describe("Duplicate on the Menus list", () => {
         });
         renderPage();
 
-        fireEvent.click((await duplicateButtons("All-Day Menu"))[0]);
+        await openDuplicate("All-Day Menu");
         const dialog = screen.getByRole("dialog", { name: "Duplicate menu" });
         fireEvent.click(within(dialog).getByRole("button", { name: "Duplicate" }));
 
@@ -73,18 +86,16 @@ describe("Duplicate on the Menus list", () => {
         });
         renderPage();
 
-        fireEvent.click((await duplicateButtons("All-Day Menu"))[0]);
+        await openDuplicate("All-Day Menu");
         fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Duplicate" }));
 
         expect(await screen.findByText("Menu duplicated: 1 item copied. 1 image couldn't be copied.")).toBeTruthy();
     });
 
-    it("Cancel closes the dialog without a request and returns focus to the Duplicate action", async () => {
+    it("Cancel closes the dialog without a request and returns focus to 'More'", async () => {
         renderPage();
 
-        const button = (await duplicateButtons("Breakfast"))[1];
-        button.focus();
-        fireEvent.click(button);
+        const button = await openDuplicate("Breakfast", 1);
         fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
 
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

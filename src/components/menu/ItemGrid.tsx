@@ -17,7 +17,7 @@ import { errorMessage } from "../../utils/errorMessage";
 import ItemCard from "./ItemCard.tsx";
 import ItemModal from "./ItemModal.tsx";
 import { Category, type CreateItemPayload, MenuItem } from "../../types/menu.ts";
-import DeleteCategoryModal from "./DeleteCategoryModal.tsx";
+import DeleteDialog from "./DeleteDialog.tsx";
 
 interface Props {
     /** The restaurant's currency (AGF-S2-02) */
@@ -342,14 +342,9 @@ export default function ItemGrid({
                 currency={currency}
             />
 
-            <DeleteCategoryModal
-                open={deleteOpen}
-                name={deleting?.name}
-                loading={deleteLoading}
-                error={deleteError}
-                onClose={closeDelete}
-                onConfirm={confirmDelete}
-            />
+            {deleteOpen && deleting && (
+                <DeleteDialog kind="dish" name={deleting.name} busy={deleteLoading} error={deleteError} onClose={closeDelete} onConfirm={confirmDelete} />
+            )}
         </div>
     );
 }

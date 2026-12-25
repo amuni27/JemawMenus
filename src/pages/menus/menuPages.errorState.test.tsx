@@ -55,7 +55,7 @@ describe("owner menu pages error state", () => {
         renderAt("/biz-1/admin/menus");
 
         expect((await screen.findByRole("alert")).textContent).toContain("Could not reach the server");
-        expect(screen.queryByText("Loading...")).toBeNull();
+        expect(screen.queryByText("Loading menus")).toBeNull();
 
         fireEvent.click(screen.getByRole("button", { name: "Retry" }));
         expect((await screen.findAllByText("All-Day Menu")).length).toBeGreaterThan(0);

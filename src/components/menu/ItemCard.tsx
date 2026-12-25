@@ -72,7 +72,7 @@ export default function ItemCard({item, onEdit, onToggle, onSoldOutToggle, onDel
                     <Pencil size={16}/>
                 </button>
                 <button
-                    onClick={onDelete}
+                    onClick={(e) => { e.currentTarget.focus(); onDelete(); }} // Safari doesn't focus a clicked button
                     className="rounded bg-white/80 px-2 py-1 text-xs shadow hover:bg-white"
                 >
                     <Trash2 size={16}/>
