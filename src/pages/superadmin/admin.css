@@ -54,3 +54,110 @@
   .sa-who { padding: 8px 12px; }
 }
 @media (prefers-reduced-motion: reduce) { .sa-side, .sa-open .sa-side { transition: none; } }
+
+/* AGF-S2-51: the parts the redesigned pages share (AdminParts.tsx) */
+.sa-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
+.sa-page :is(.sa-link, .sa-btn, .sa-chart, .sa-scroll, summary):focus-visible { outline: 2px solid #111827; outline-offset: 2px; border-radius: 8px; }
+.sa-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; }
+.sa-head > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+.sa-head p { font-size: 14px; line-height: 21px; color: #4b5563; }
+.sa-head h1 { margin: 4px 0; font-size: 24px; line-height: 32px; font-weight: 700; color: #111827; }
+.sa-lead { max-width: 78ch; }
+.sa-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.sa-card, .sa-figure { min-width: 0; padding: 20px; border: 1px solid #f3f4f6; border-radius: 16px; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / .05); }
+.sa-card h2, .sa-figure h2 { font-size: 14px; line-height: 20px; font-weight: 600; color: #374151; overflow-wrap: anywhere; }
+.sa-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; margin-bottom: 4px; }
+.sa-card .sa-xs, .sa-head .sa-xs { font-size: 12px; line-height: 18px; color: #4b5563; }
+.sa-link { display: inline-flex; align-items: center; min-height: 24px; font-size: 14px; font-weight: 600; color: #111827; text-decoration: underline; text-underline-offset: 2px; }
+.sa-link:hover { text-decoration: none; }
+.sa-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 8px 16px; border: 1px solid #e5e7eb; border-radius: 12px; background: #fff; font-size: 14px; line-height: 20px; font-weight: 600; color: #1f2937; }
+.sa-btn:hover { background: #f9fafb; }
+.sa-btn:disabled { background: #f3f4f6; color: #6b7280; cursor: not-allowed; }
+.sa-btn svg, .sa-err svg, .sa-note svg, .sa-alarm svg { flex: none; width: 16px; height: 16px; }
+.sa-pill { display: inline-block; padding: 1px 8px; border: 1px solid; border-radius: 12px; font-size: 12px; line-height: 18px; font-weight: 500; }
+.sa-good { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+.sa-warn { background: #fffbeb; color: #92400e; border-color: #fcd34d; }
+.sa-bad { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
+.sa-none { background: #f3f4f6; color: #4b5563; border-color: #d1d5db; }
+.sa-mid { display: grid; justify-items: center; align-content: center; gap: 12px; min-height: 120px; padding: 24px 0; text-align: center; font-size: 14px; line-height: 21px; color: #4b5563; }
+.sa-empty b { font-size: 18px; font-weight: 600; color: #111827; }
+.sa-empty svg { width: 32px; height: 32px; color: #9ca3af; }
+.sa-quiet { margin-top: 12px; font-size: 14px; line-height: 21px; color: #4b5563; }
+.sa-err { display: flex; gap: 6px; align-items: center; color: #b91c1c; }
+.sa-note { display: flex; gap: 10px; margin: 8px 0; padding: 12px; border: 1px solid #fecaca; border-radius: 12px; background: #fef2f2; font-size: 14px; line-height: 20px; color: #991b1b; }
+.sa-note svg { margin-top: 2px; }
+
+/* Overview */
+.sa-figures { display: grid; gap: 16px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.sa-figure { position: relative; }
+.sa-figure:hover { border-color: #d1d5db; }
+.sa-figure a:focus-visible { outline: none; }
+.sa-figure a::after { content: ""; position: absolute; inset: 0; border-radius: 16px; } /* the whole figure is the link */
+.sa-figure a:focus-visible::after { outline: 2px solid #111827; outline-offset: 2px; }
+.sa-figure p { font-size: 14px; line-height: 20px; color: #4b5563; }
+.sa-figure .sa-big { margin: 6px 0 2px; font-size: 32px; line-height: 40px; font-weight: 700; color: #111827; }
+.sa-alarm { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; color: #b91c1c; }
+.sa-lead2, .sa-half { display: grid; gap: 16px; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); }
+.sa-half { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.sa-todo li { display: grid; grid-template-columns: 100px minmax(0, 1fr) auto; gap: 2px 16px; align-items: center; padding: 12px 0; border-top: 1px solid #f3f4f6; font-size: 14px; line-height: 20px; color: #4b5563; }
+.sa-todo li:first-child, .sa-switches div:first-child, .sa-recent li:first-child { border-top: 0; }
+.sa-todo .sa-pill { justify-self: start; }
+.sa-todo b, .sa-recent b { font-weight: 600; color: #111827; }
+.sa-switches { font-size: 14px; line-height: 20px; }
+.sa-switches div { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid #f3f4f6; }
+.sa-switches dt { color: #4b5563; }
+.sa-switches dd { font-weight: 500; color: #111827; text-align: right; }
+.sa-recent { margin-bottom: 8px; font-size: 14px; line-height: 20px; color: #4b5563; }
+.sa-recent li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto; gap: 2px 16px; padding: 10px 0; border-top: 1px solid #f3f4f6; overflow-wrap: anywhere; }
+
+/* Charts (AdminChart.tsx): the brand rose, gray for "no plan" */
+.sa-chart { position: relative; height: 200px; margin: 12px 0 8px; overflow: hidden; }
+.sa-chart:focus-visible { overflow: visible; }
+.sa-chart svg { display: block; }
+.sa-chart text { font-size: 12px; fill: #4b5563; font-variant-numeric: tabular-nums; }
+.sa-chart .sa-val { font-size: 13px; font-weight: 600; fill: #111827; }
+.sa-grid { stroke: #e5e7eb; }
+.sa-base { stroke: #9ca3af; }
+.sa-cross { stroke: #6b7280; }
+.sa-line { fill: none; stroke: #e11d48; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.sa-wash { fill: #e11d48; opacity: .08; }
+.sa-dot { fill: #e11d48; stroke: #fff; stroke-width: 2; }
+.sa-col { fill: #e11d48; }
+.sa-dim { opacity: .35; }
+.sa-tip { position: absolute; display: grid; padding: 6px 10px; border: 1px solid #e5e7eb; border-radius: 10px; background: #fff; box-shadow: 0 4px 12px rgb(0 0 0 / .12); font-size: 12px; line-height: 17px; color: #4b5563; white-space: nowrap; pointer-events: none; }
+.sa-tip b { font-size: 14px; line-height: 20px; font-weight: 600; color: #111827; }
+.sa-bars { display: grid; gap: 10px; margin: 12px 0; font-size: 14px; line-height: 20px; color: #1f2937; }
+.sa-bars li { display: grid; grid-template-columns: minmax(84px, 1fr) minmax(0, 2fr) auto; gap: 12px; align-items: center; }
+.sa-bars li > span { overflow-wrap: anywhere; }
+.sa-bars small { font-size: 12px; color: #4b5563; }
+.sa-bars i { display: block; height: 16px; }
+.sa-bars i b { display: block; height: 100%; border-radius: 0 4px 4px 0; background: #e11d48; }
+.sa-bars .sa-gray { background: #6b7280; }
+.sa-bars strong { min-width: 32px; font-weight: 600; color: #111827; text-align: right; font-variant-numeric: tabular-nums; }
+.sa-more { margin-top: 8px; }
+.sa-more summary { width: fit-content; min-height: 24px; font-size: 14px; line-height: 24px; font-weight: 600; color: #111827; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.sa-scroll { max-height: 260px; margin-top: 8px; overflow-y: auto; }
+.sa-table { width: 100%; font-size: 14px; line-height: 20px; color: #1f2937; }
+.sa-table :is(th, td) { padding: 8px 0; border-bottom: 1px solid #f3f4f6; text-align: right; font-variant-numeric: tabular-nums; }
+.sa-table :is(th, td):first-child { padding-right: 12px; text-align: left; }
+.sa-table thead th { font-weight: 600; color: #4b5563; }
+.sa-table tbody th { font-weight: 400; }
+.sa-wide { margin-bottom: 12px; }
+
+@media (max-width: 1023px) {
+  .sa-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sa-lead2, .sa-half { grid-template-columns: minmax(0, 1fr); }
+  .sa-btn, .sa-link, .sa-more summary { min-height: 44px; }
+  .sa-more summary { line-height: 44px; }
+}
+@media (max-width: 767px) {
+  .sa-figures { gap: 12px; }
+  .sa-figure { padding: 14px; }
+  .sa-figure .sa-big { font-size: 28px; line-height: 36px; }
+  .sa-todo li { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .sa-recent li { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 339px) { .sa-figures { grid-template-columns: minmax(0, 1fr); } .sa-card { padding: 16px; } }
+/* Agafari ads: the ad whose results are shown */
+.sa-card button[aria-pressed=true] { border-color: #6b7280; background: #e5e7eb; }
+.sa-card .sa-pill + .sa-xs, .sa-card p:has(> .sa-pill) { margin: 4px 0; }

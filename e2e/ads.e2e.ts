@@ -58,7 +58,7 @@ async function restaurantWithMenu(request: APIRequestContext, label: string) {
 test.describe("J24 Agafari ads", () => {
     test("a Model 2 guest menu shows one sponsored ad, a Model 4 menu shows none, and pausing removes it", async ({ page, browser, request }) => {
         const admin = await adminPage(browser);
-        await admin.getByRole("link", { name: "Monetization" }).click();
+        await admin.getByRole("navigation", { name: "Super Admin" }).getByRole("link", { name: "Monetization" }).click();
         await admin.getByRole("radio", { name: /Setting 2/ }).check();
         for (const [m, on] of [["Model 2", true], ["Model 3", false], ["Model 4", true]] as const) {
             const box = admin.getByRole("checkbox", { name: new RegExp(m) });
@@ -126,5 +126,23 @@ test.describe("J24 Agafari ads", () => {
         await admin.reload();
         const served = Number((await admin.getByRole("table", { name: "Agafari ads" }).getByRole("row").nth(1).getByRole("cell").nth(3).textContent()) ?? "0");
         expect(served).toBeGreaterThanOrEqual(1);
+
+        // AGF-S2-51: the same deliveries as a report, here and on the Overview
+        const results = admin.getByRole("region", { name: "Results of Coffee week" });
+        await expect(results.getByRole("img", { name: new RegExp(`${served} (delivery|deliveries) in 30 days`) })).toBeVisible();
+        await expect(results.getByRole("list", { name: "Deliveries by restaurant" })).toContainText(/AdsTwo .+\d/);
+        await admin.getByRole("button", { name: "Resume Coffee week" }).click();
+        await admin.getByRole("button", { name: "Pause Coffee week" }).waitFor();
+        for (const width of [1440, 1024, 768, 390, 320]) {
+            await admin.setViewportSize({ width, height: 900 });
+            expect(await admin.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `at ${width}`).toBeLessThanOrEqual(0);
+            expect(await seriousViolations(admin), `at ${width}`).toEqual([]);
+        }
+        await admin.goto("/super-admin");
+        const chart = admin.getByRole("region", { name: "Ad deliveries" }).getByRole("img");
+        await expect(chart).toHaveAccessibleName(new RegExp(`${served} (delivery|deliveries) in 30 days`));
+        await admin.goto("/super-admin/ads");
+        await admin.getByRole("button", { name: "Pause Coffee week" }).click(); // left as it was
+        await expect(admin.getByRole("button", { name: "Resume Coffee week" })).toBeVisible();
     });
 });

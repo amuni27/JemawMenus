@@ -33,7 +33,7 @@ async function adminPage(browser: Browser): Promise<Page> {
 }
 
 async function configureSetting2(page: Page, models: string[]) {
-    await page.getByRole("link", { name: "Monetization" }).click();
+    await page.getByRole("navigation", { name: "Super Admin" }).getByRole("link", { name: "Monetization" }).click();
     await expect(page.getByRole("region", { name: "Current configuration" })).toBeVisible();
     await page.getByRole("radio", { name: /Setting 2/ }).check();
     for (const m of ["Model 2", "Model 3", "Model 4"]) {

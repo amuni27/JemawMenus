@@ -16,9 +16,10 @@ const archiveAd = vi.fn();
 const presignAdImage = vi.fn();
 const confirmAdImage = vi.fn();
 const removeAdImage = vi.fn();
+const adImpressions = vi.fn();
 vi.mock("../../api/adminApi", async (orig) => ({
     ...(await orig<typeof import("../../api/adminApi")>()),
-    adminApi: { ads, createAd, updateAd, pauseAd, resumeAd, archiveAd, presignAdImage, confirmAdImage, removeAdImage },
+    adminApi: { ads, createAd, updateAd, pauseAd, resumeAd, archiveAd, presignAdImage, confirmAdImage, removeAdImage, adImpressions },
 }));
 
 const { default: SuperAdminAds } = await import("./SuperAdminAds.tsx");
@@ -32,7 +33,8 @@ const overlap = { response: { status: 400, data: { status: 400, message: "Valida
     { field: "startLocal", message: "This time occurs twice in America/Chicago; choose the offset (-05:00 or -06:00)" }] } } };
 
 beforeEach(() => {
-    for (const fn of [ads, createAd, updateAd, pauseAd, resumeAd, archiveAd, presignAdImage, confirmAdImage, removeAdImage]) fn.mockReset();
+    for (const fn of [ads, createAd, updateAd, pauseAd, resumeAd, archiveAd, presignAdImage, confirmAdImage, removeAdImage, adImpressions]) fn.mockReset();
+    adImpressions.mockResolvedValue({ data: { adId: "a1", total: 0, days: [], restaurants: [] } });
     ads.mockResolvedValue({ data: [ad()] });
     createAd.mockResolvedValue({ data: ad({ id: "a2" }) });
     updateAd.mockResolvedValue({ data: ad({ rowVersion: 4 }) });
@@ -123,5 +125,34 @@ describe("Super Admin Agafari ads", () => {
         await waitFor(() => expect(confirmAdImage).toHaveBeenCalledWith("a1", "agafari-ad-asset/a1/main.png", "A cup", 3));
         expect(presignAdImage).toHaveBeenCalledWith("a1", "image/png");
         expect(fetchMock).toHaveBeenCalledWith("https://r2.test.invalid/upload", expect.objectContaining({ method: "PUT", body: file }));
+    });
+
+    // AGF-S2-51: the delivery report
+    const report = (n: number) => ({ data: { adId: "a1", total: n * 10, days: [{ date: new Date().toISOString().slice(0, 10), served: 7 }],
+        restaurants: Array.from({ length: n }, (_, k) => ({ businessId: `b${k}`, businessName: `Restaurant ${k}`, served: 10 })) } });
+    const results = (title: string) => screen.findByRole("region", { name: `Results of ${title}` });
+
+    it("shows the active ad's deliveries, per day and per restaurant, and any other ad on request", async () => {
+        ads.mockResolvedValue({ data: [ad({ id: "a9", title: "Market", status: "ARCHIVED" }), ad()] });
+        adImpressions.mockResolvedValue(report(8));
+        render(<SuperAdminAds />);
+        const r = await results("Coffee week");
+        expect(await within(r).findByRole("img", { name: /7 deliveries in 30 days/ })).toBeTruthy();
+        expect(r.textContent).toContain("Top 6 of 8 restaurants, all time: 80 deliveries");
+        expect(within(within(r).getByRole("list")).getAllByRole("listitem")).toHaveLength(6);
+        expect(within(r).getByText("Show all 8")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Results of Market" }));
+        await results("Market");
+        expect(adImpressions.mock.calls).toEqual([["a1"], ["a9"]]);
+    });
+
+    it("says when an ad has no deliveries, and lets a failed report be tried again", async () => {
+        adImpressions.mockRejectedValueOnce(new Error("down"));
+        render(<SuperAdminAds />);
+        const r = await results("Coffee week");
+        expect((await within(r).findByRole("alert")).textContent).toContain("Couldn't load the deliveries.");
+        expect((await table()).textContent).toContain("Coffee week"); // the list still works
+        fireEvent.click(within(r).getByRole("button", { name: /Try again/ }));
+        await waitFor(() => expect(r.textContent).toContain("No deliveries yet."));
     });
 });

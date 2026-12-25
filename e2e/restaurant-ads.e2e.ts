@@ -74,7 +74,7 @@ async function privacyText(page: Page): Promise<string> {
 test.describe("J25 restaurant ads", () => {
     test("a Model 3 owner's ad shows only on its own menu, never on other models, and a suspension takes it down", async ({ page, browser, request }) => {
         const admin = await adminPage(browser);
-        await admin.getByRole("link", { name: "Monetization" }).click();
+        await admin.getByRole("navigation", { name: "Super Admin" }).getByRole("link", { name: "Monetization" }).click();
         await admin.getByRole("radio", { name: /Setting 2/ }).check();
         for (const m of ["Model 2", "Model 3", "Model 4"]) await admin.getByRole("checkbox", { name: new RegExp(m) }).check();
         await admin.getByRole("button", { name: "Save configuration" }).click();
