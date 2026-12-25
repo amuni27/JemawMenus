@@ -93,6 +93,14 @@ export function usePublicBusinessMenu(businessId?: string) {
         };
     }, [businessId, attempt]);
 
+    /** AGF-S2-44: loads the menu again behind the page the guest is on; a menu that can't be loaded now stays as it is. */
+    const refresh = () => {
+        publicMenuApi
+            .listMenuTypes(`/venue/${businessId}/menu`)
+            .then((res) => setData((current) => (current?.business.id === res.data.business.id ? res.data : current)))
+            .catch((err) => { if (isNotFound(err)) setNotFound(true); });
+    };
+
     return {
         business: data?.business,
         menus: data?.menus ?? [],
@@ -102,5 +110,6 @@ export function usePublicBusinessMenu(businessId?: string) {
         error,
         notFound,
         retry: () => setAttempt((n) => n + 1),
+        refresh,
     };
 }

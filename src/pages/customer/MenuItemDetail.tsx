@@ -41,8 +41,10 @@ export default function MenuItemDetail() {
             .catch((err) => {
                 setFetchedItem(null);
                 setLoadFailed(!isNotFound(err));
+                if (isNotFound(err)) outlet?.onDishGone?.(itemId); // AGF-S2-44
             })
             .finally(() => setFetching(false));
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- the outlet is new on every render; it must not load the dish again
     }, [tenantSlug, itemId, inPreview, attempt]);
 
     const priceNumber = useMemo(() => {
