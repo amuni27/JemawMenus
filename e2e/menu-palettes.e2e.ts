@@ -181,10 +181,10 @@ test.describe("J41 menu palettes", () => {
         });
     }
 
-    // AGF-S2-45: Classic keeps the Agafari rose; the button is darker while hovered
+    // AGF-S2-45, S2-46: Classic uses its own green; the button is darker while hovered
     test("a dish that isn't on the menu: its page follows the palette", async ({ browser, request }) => {
         const NOT_FOUND: Record<string, [string, string]> = {
-            classic: ["rgb(225, 29, 72)", "rgb(190, 18, 60)"],
+            classic: [PALETTES.classic.brand, "rgb(6, 95, 70)"],
             "coffee-house": [PALETTES["coffee-house"].brand, "rgb(87, 61, 43)"],
             berbere: [PALETTES.berbere.brand, "rgb(128, 52, 10)"],
             "blue-nile": [PALETTES["blue-nile"].brand, "rgb(23, 44, 105)"],
@@ -207,13 +207,12 @@ test.describe("J41 menu palettes", () => {
             await back.hover();
             await expect.poll(style("backgroundColor"), `${palette}, button hovered`).toBe(hovered);
             await guest.mouse.move(0, 0);
-            if (palette !== "classic") { // Classic's own focus style is D-41-13
-                await back.focus();
-                await guest.keyboard.press("Shift+Tab");
-                await guest.keyboard.press("Tab");
-                await expect(back).toBeFocused();
-                await expect.poll(style("outlineColor"), `${palette}, button focused`).toBe("rgb(17, 24, 39)");
-            }
+            await back.focus();
+            await guest.keyboard.press("Shift+Tab");
+            await guest.keyboard.press("Tab");
+            await expect(back).toBeFocused();
+            if (palette === "classic") await expect.poll(() => back.evaluate((e) => getComputedStyle(e).boxShadow), "Classic, green ring around the focused button").toContain("rgb(4, 120, 87) 0px 0px 0px 4px");
+            else await expect.poll(style("outlineColor"), `${palette}, button focused`).toBe("rgb(17, 24, 39)");
         }
         await guest.context().close();
     });
