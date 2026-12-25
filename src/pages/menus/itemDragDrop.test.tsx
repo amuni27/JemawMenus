@@ -62,8 +62,7 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
-async function renderPage(items: unknown[] = ITEMS, category = "Mains") {
-    list.mockResolvedValue({ data: items });
+const openPage = () => {
     render(
         <ToastProvider>
             <MemoryRouter initialEntries={["/biz-1/admin/menus/m1"]}>
@@ -71,6 +70,10 @@ async function renderPage(items: unknown[] = ITEMS, category = "Mains") {
             </MemoryRouter>
         </ToastProvider>
     );
+};
+async function renderPage(items: unknown[] = ITEMS, category = "Mains") {
+    list.mockResolvedValue({ data: items });
+    openPage();
     await screen.findByRole("list", { name: "Items" });
     await waitFor(() => expect(within(filter()).getAllByRole("option").length).toBeGreaterThan(1));
     if (category) choose(category);
@@ -164,6 +167,29 @@ describe("item drag and drop", () => {
         await press(z, "Space");
         expect(itemAnnouncement()).toMatch(/Z Kitfo was dropped at position 1 of 3\./);
         await waitFor(() => expect(reorder).toHaveBeenCalledWith("c1", ["z", "x", "y"]));
+    });
+
+    it("announces the pick-up, not a move, when Space is pressed the moment the cards appear", async () => {
+        // the category is chosen while the items are still loading; when they arrive, the card is in the page before
+        // dnd-kit's own effects have run (seen for categories on a slow CI machine)
+        let arrive!: (value: unknown) => void;
+        list.mockReturnValue(new Promise((done) => { arrive = done; }));
+        openPage();
+        await waitFor(() => expect(within(filter()).getAllByRole("option").length).toBeGreaterThan(1));
+        choose("Mains");
+        const shown = new Promise<void>((done) => {
+            const seen = new MutationObserver(() => { if (document.querySelector("[aria-label='Reorder Z Kitfo']")) { seen.disconnect(); done(); } });
+            seen.observe(document.body, { subtree: true, childList: true });
+        });
+        arrive({ data: ITEMS });
+        await shown;
+        const z = card("Z Kitfo");
+        z.focus();
+        await press(z, "Space");
+        expect(itemAnnouncement()).toBe("Picked up Z Kitfo. It is in position 3 of 3.");
+        await press(z, "ArrowLeft");
+        expect(itemAnnouncement()).toBe("Z Kitfo was moved to position 2 of 3.");
+        await press(z, "Escape"); // or the next test starts in the middle of this drag
     });
 
     it("never starts a drag from the card's buttons, which keep working", async () => {

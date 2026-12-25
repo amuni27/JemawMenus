@@ -54,7 +54,7 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
-async function renderPage(categories: unknown[] = ABC) {
+function openPage(categories: unknown[] = ABC) {
     getCategories.mockResolvedValue({ data: categories });
     render(
         <ToastProvider>
@@ -63,8 +63,18 @@ async function renderPage(categories: unknown[] = ABC) {
             </MemoryRouter>
         </ToastProvider>
     );
+}
+async function renderPage(categories: unknown[] = ABC) {
+    openPage(categories);
     await screen.findByRole("list", { name: "Categories" });
 }
+// The row's drag control is in the page, but dnd-kit's own effects may not have run yet (seen on a slow CI machine)
+const appears = (selector: string) => new Promise<void>((done) => {
+    const seen = new MutationObserver(() => {
+        if (document.querySelector(selector)) { seen.disconnect(); done(); }
+    });
+    seen.observe(document.body, { subtree: true, childList: true });
+});
 
 const order = () => within(screen.getByRole("list", { name: "Categories" })).getAllByRole("listitem").map((li) => li.getAttribute("data-name"));
 const handle = (name: string) => screen.getByRole("button", { name: `Drag ${name} to reorder` });
@@ -132,6 +142,24 @@ describe("category drag and drop", () => {
 
         await waitFor(() => expect(reorderCategories).toHaveBeenCalledWith("m1", ["b", "a", "c"]));
         expect(order()).toEqual(["Mains", "Starters", "Drinks"]);
+    });
+
+    it("announces the pick-up, not a move, when Space is pressed the moment the row appears", async () => {
+        const row = appears("[aria-label='Drag Starters to reorder']");
+        openPage();
+        await row;
+        const h = handle("Starters");
+        h.focus();
+        await key(h, "Space");
+        expect(announcements()).toBe("Picked up Starters. It is in position 1 of 3.");
+        await key(h, "ArrowDown");
+        expect(announcements()).toBe("Starters was moved to position 2 of 3.");
+        await key(h, "ArrowUp");
+        expect(announcements()).toBe("Starters was moved to position 1 of 3."); // a real move back is still announced
+        await key(h, "Escape");
+        await key(h, "Space");
+        expect(announcements()).toBe("Picked up Starters. It is in position 1 of 3.");
+        await key(h, "Escape"); // or the next test starts in the middle of this drag
     });
 
     it("cancels a keyboard drag with Escape and saves nothing", async () => {

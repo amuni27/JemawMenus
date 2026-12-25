@@ -117,25 +117,33 @@ export default function CategoryList({ menuId, categories, loading, error, onCre
     const positionOf = (id: unknown) => categories.findIndex((c) => c.id === id) + 1;
     const total = categories.length;
     // Announce a move only when the target position changes (dnd-kit reports "over itself" right after pick-up)
-    const lastOver = useRef<unknown>(null);
+    // undefined: no pick-up announced yet. Right after the list appears, dnd-kit can miss onDragStart (it subscribes in an
+    // effect), so the first "over itself" then announces the pick-up instead of a move that didn't happen.
+    const lastOver = useRef<unknown>(undefined);
+    const pickedUp = (id: unknown) => {
+        lastOver.current = id;
+        return `Picked up ${nameOf(id)}. It is in position ${positionOf(id)} of ${total}.`;
+    };
     const announcements: Announcements = {
-        onDragStart: ({ active }) => {
-            lastOver.current = active.id;
-            return `Picked up ${nameOf(active.id)}. It is in position ${positionOf(active.id)} of ${total}.`;
-        },
+        onDragStart: ({ active }) => pickedUp(active.id),
         onDragOver: ({ active, over }) => {
+            if (lastOver.current === undefined && over?.id === active.id) return pickedUp(active.id);
             if ((over?.id ?? null) === lastOver.current) return undefined;
             lastOver.current = over?.id ?? null;
             return over
                 ? `${nameOf(active.id)} was moved to position ${positionOf(over.id)} of ${total}.`
                 : `${nameOf(active.id)} is no longer over a position in the list.`;
         },
-        onDragEnd: ({ active, over }) =>
-            over
+        onDragEnd: ({ active, over }) => {
+            lastOver.current = undefined;
+            return over
                 ? `${nameOf(active.id)} was dropped at position ${positionOf(over.id)} of ${total}.`
-                : `${nameOf(active.id)} was dropped. Its position did not change.`,
-        onDragCancel: ({ active }) =>
-            `Dragging was cancelled. ${nameOf(active.id)} was returned to position ${positionOf(active.id)} of ${total}.`,
+                : `${nameOf(active.id)} was dropped. Its position did not change.`;
+        },
+        onDragCancel: ({ active }) => {
+            lastOver.current = undefined;
+            return `Dragging was cancelled. ${nameOf(active.id)} was returned to position ${positionOf(active.id)} of ${total}.`;
+        },
     };
 
     const handleDragEnd = ({ active, over }: DragEndEvent) => {
