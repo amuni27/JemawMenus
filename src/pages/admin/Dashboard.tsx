@@ -1,170 +1,309 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ExternalLink, PackageX, Plus, QrCode, TriangleAlert } from "lucide-react";
+import { Check, CircleAlert, CircleCheck, ExternalLink, Pencil, Plus, QrCode, TriangleAlert } from "lucide-react";
 import menuApi from "../../api/menuApi";
-import itemApi from "../../api/itemsApi.ts";
-import LoadError from "../../components/ui/LoadError";
-import MenuViewsCard from "../../components/dashboard/MenuViewsCard";
+import menuViewsApi from "../../api/menuViewsApi";
+import specialsApi from "../../api/specialsApi";
+import categorySpecialsApi from "../../api/categorySpecialsApi";
+import planApi, { type OwnerPlanView, type OwnerRenewal } from "../../api/planApi";
+import { useAuth } from "../../app/context/AuthContext";
+import MenuStatusBadge from "../../components/menu/MenuStatusBadge";
 import PlanCard from "../../components/plan/PlanCard";
-import { MENU_STATUS_CLASSES, menuStatus, type MenuStatus } from "../../utils/menuStatus";
+import SoldOutDishes, { type SoldOut } from "../../components/dashboard/SoldOutDishes";
+import ViewsPart from "../../components/dashboard/ViewsPart";
+import { Bones, Box, Failed, Sr } from "../../components/dashboard/parts";
+import { dishes, many, specialAlerts, specialTime, viewStats, visible, type Alert, type CheckedMenu, type Dish, type ViewStats } from "../../components/dashboard/dashboardData";
+import type { Known } from "../../components/dashboard/dishChange";
+import { useNow } from "../../hooks/useNow";
+import type { CategorySpecial, Special } from "../../types/special";
+import { menuStatus } from "../../utils/menuStatus";
+import { DEFAULT_TIME_ZONE, openingStatus } from "../../utils/openingHours";
 import { publicMenuUrl } from "../../utils/publicMenuUrl";
-import { errorMessage } from "../../utils/errorMessage";
+import { trialEndDate } from "../../utils/trialDate";
+import "../../components/dashboard/dashboard.css";
 
-// AGF-S2-09: at-a-glance owner home (backlog scope only): menus by status, sold-out items with a link to the
-// filtered items view, a warning when no menu is live, and quick actions. Login still lands on Menus (D4).
+// AGF-S2-09, S2-24, S2-59 (Concept B+): the owner's home. What guests see and what needs attention in one panel, then how often
+// the menu was opened, then menus and specials. Each part loads and fails on its own, and a failed part never reads as "all
+// good". Login still lands on Menus (D4).
 
-type DashboardMenu = { id: string; name: string; active?: boolean; visibility?: string };
-type SoldOutByMenu = { menu: DashboardMenu; count: number };
-type DashboardData = { menus: DashboardMenu[]; soldOut: SoldOutByMenu[] };
+type OwnMenu = { id: string; name: string; active?: boolean; visibility?: string };
+type Checks = Record<string, Pick<CheckedMenu, "dishes" | "categories">>;
+type Specials = { dish: Special[]; category: CategorySpecial[] };
+type Part<T> = T | "loading" | "failed";
+const ready = <T,>(part: Part<T>): part is T => part !== "loading" && part !== "failed";
+const listOf = <T,>(res: { data?: unknown }) => (Array.isArray(res.data) ? res.data : []) as T[];
 
-const STATUSES: MenuStatus[] = ["Live", "Private", "Unpublished"];
-
-function listFrom(res: unknown): unknown[] {
-    const data = (res as { data?: unknown })?.data ?? res;
-    return Array.isArray(data) ? data : [];
+/** The menu as guests see it. The owner preview uses the guest menu's own rule and doesn't count as a view. */
+async function check(menuId: string): Promise<Checks[string]> {
+    try {
+        const { data } = await menuApi.previewMenu(menuId) as { data: { menus?: { categories?: { id: string; items?: Dish[] }[] }[] } };
+        const categories = data.menus?.[0]?.categories ?? [];
+        return { dishes: categories.flatMap((c) => (c.items ?? []).map(({ id, name, status }) => ({ id, name, status }))), categories: categories.map((c) => c.id) };
+    } catch {
+        return { dishes: null };
+    }
 }
+
+const SHOWN_ALERTS = 3;
+const SHOWN = 5;
 
 export default function Dashboard() {
     const { tenantSlug = "" } = useParams<{ tenantSlug: string }>();
-    const [data, setData] = useState<DashboardData | null>(null);
-    const [error, setError] = useState("");
-    const [attempt, setAttempt] = useState(0);
+    const { business } = useAuth();
+    const base = `/${tenantSlug}/admin`;
+    const menusPath = `${base}/menus`;
+    const now = useNow();
+
+    const [menus, setMenus] = useState<Part<OwnMenu[]>>("loading");
+    const [checks, setChecks] = useState<Checks>({});
+    const [stock, setStock] = useState<Record<string, Known>>({}); // what the server said about a dish since the menus were loaded
+    const [views, setViews] = useState<Part<ViewStats>>("loading");
+    const [specials, setSpecials] = useState<Part<Specials>>("loading");
+    const [plan, setPlan] = useState<OwnerPlanView | null>(null);
+    const [tries, setTries] = useState({ menus: 0, views: 0, specials: 0 });
 
     useEffect(() => {
         let alive = true;
         (async () => {
-            try {
-                // Both endpoints are scoped to the signed-in owner's business by the backend (S1-06)
-                const menus = listFrom(await menuApi.listMenus()) as DashboardMenu[];
-                const soldOut = await Promise.all(
-                    menus.map(async (menu) => ({ menu, count: listFrom(await itemApi.listSoldOut(menu.id)).length }))
-                );
-                if (alive) setData({ menus, soldOut });
-            } catch (err) {
-                if (alive) setError(errorMessage(err, "Couldn't load your dashboard. Please try again."));
-            }
-        })();
+            const own = listOf<OwnMenu>(await menuApi.listMenus());
+            // Without a live menu guests see nothing; the first steps then need to know whether there are dishes to publish
+            const live = own.filter((m) => menuStatus(m) === "Live");
+            const asked = live.length || own.some((m) => menuStatus(m) === "Private") ? live : own;
+            const answers = await Promise.all(asked.map(async (m) => [m.id, await check(m.id)] as const));
+            if (!alive) return;
+            setChecks(Object.fromEntries(answers));
+            setStock({});
+            setMenus(own);
+        })().catch(() => alive && setMenus("failed"));
         return () => { alive = false; };
-    }, [attempt]);
+    }, [tries.menus]);
 
-    const counts = Object.fromEntries(STATUSES.map((s) => [s, 0])) as Record<MenuStatus, number>;
-    for (const m of data?.menus ?? []) counts[menuStatus(m)] += 1;
-    const withSoldOut = (data?.soldOut ?? []).filter((s) => s.count > 0);
-    const soldOutTotal = withSoldOut.reduce((sum, s) => sum + s.count, 0);
-    const guestMenuUrl = tenantSlug ? publicMenuUrl(tenantSlug) : null;
-    const soldOutLink = (menuId: string) => `/${tenantSlug}/admin/menus/${menuId}?stock=sold-out`;
+    useEffect(() => {
+        let alive = true;
+        menuViewsApi.get(tenantSlug, 90).then((res) => alive && setViews(res.data.days?.length ? viewStats(res.data.days) : "failed")).catch(() => alive && setViews("failed"));
+        return () => { alive = false; };
+    }, [tenantSlug, tries.views]);
+
+    useEffect(() => {
+        let alive = true;
+        Promise.all([specialsApi.list(), categorySpecialsApi.list()]).then(
+            ([dish, category]) => alive && setSpecials({ dish: listOf(dish), category: listOf(category) }), () => alive && setSpecials("failed"));
+        return () => { alive = false; };
+    }, [tries.specials]);
+
+    useEffect(() => {
+        let alive = true;
+        planApi.get().then((res) => alive && setPlan(res.data), () => { /* hidden, as before */ });
+        return () => { alive = false; };
+    }, []);
+
+    // "Try again" disappears with its message, so the focus goes to the page's heading
+    const heading = useRef<HTMLHeadingElement>(null);
+    const retry = (part: keyof typeof tries) => {
+        heading.current?.focus();
+        ({ menus: setMenus, views: setViews, specials: setSpecials })[part]("loading");
+        setTries((t) => ({ ...t, [part]: t[part] + 1 }));
+    };
+    const recheck = async (menuId: string) => {
+        heading.current?.focus();
+        const answer = await check(menuId);
+        setChecks((c) => ({ ...c, [menuId]: answer }));
+    };
+    const onKnown = useCallback((id: string, status: Known) => setStock((s) => ({ ...s, [id]: status })), []);
+
+    // ---- what guests see ----
+    const checked: CheckedMenu[] = (ready(menus) ? menus : []).map((m) => {
+        const { dishes: list, categories } = checks[m.id] ?? {};
+        return { id: m.id, name: m.name, status: menuStatus(m), categories, dishes: list && list.map((d) => ({ ...d, status: stock[d.id] ?? d.status })) };
+    });
+    const live = checked.filter((m) => m.status === "Live");
+    const seen = live.filter((m) => visible(m).length > 0);
+    const unknown = checked.filter((m) => m.dishes === null);
+    const open = seen.length > 0;
+    const unpublished = ready(menus) && checked.every((m) => m.status === "Unpublished");
+    const waiting = menus === "loading" || (unpublished && views === "loading"); // first steps, or an owner with a history?
+    const fresh = !waiting && unpublished && (ready(views) ? !views.first : checked.length === 0);
+    const menusFailed = menus === "failed" || (!open && live.some((m) => m.dishes === null));
+
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: business?.timeZone || DEFAULT_TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+    const date = new Intl.DateTimeFormat("en-US", { timeZone: business?.timeZone || DEFAULT_TIME_ZONE, weekday: "long", month: "long", day: "numeric" }).format(now);
+
+    // ---- what needs attention, most serious first ----
+    const broken = open && ready(specials) ? specialAlerts(specials.dish, specials.category, checked) : [];
+    const alerts: Alert[] = waiting ? [] : [
+        ...(plan?.visible && plan.renewal ? renewalAlert(plan.renewal) : []),
+        ...(open ? live.filter((m) => m.dishes && !visible(m).length).map((m): Alert => ({
+            key: m.id, title: `Guests can't see ${m.name}`, text: "It is published, but none of its dishes can be seen.", action: "Open menu", about: m.name, to: `menus/${m.id}` })) : []),
+        ...(menusFailed ? [] : unknown.map((m): Alert => ({ key: m.id, title: `${m.name} couldn't be checked`, text: "The numbers on this page leave it out.", action: "Try again", about: `to check ${m.name}`, retry: m.id }))),
+        ...(specials === "failed" ? [{ key: "specials", title: "Specials couldn't be checked", text: "A problem with a special would not show here.", action: "Try again", about: "to check specials", retry: "specials" }] : []),
+        ...broken,
+    ];
+    const soldOut: SoldOut[] = live.flatMap((m) => (checks[m.id]?.dishes ?? []).filter((d) => d.status === "OUT_OF_STOCK")
+        .map((d) => ({ dish: { ...d, status: stock[d.id] ?? d.status }, menuId: m.id, menuName: m.name })));
 
     return (
-        <div className="space-y-6">
-            <h2 className="text-2xl font-bold text-gray-900">Dashboard</h2>
-
-            {error ? (
-                <LoadError
-                    message={error}
-                    onRetry={() => {
-                        setError("");
-                        setData(null);
-                        setAttempt((a) => a + 1);
-                    }}
-                />
-            ) : !data ? (
-                <p className="text-gray-500">Loading dashboard…</p>
-            ) : (
-                <>
-                    {counts.Live === 0 && (
-                        <div
-                            role="status"
-                            aria-label="Menu coming soon"
-                            className="flex flex-col gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 sm:flex-row sm:items-center sm:justify-between"
-                        >
-                            <span className="flex items-start gap-2">
-                                <TriangleAlert aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
-                                Guests see "Menu coming soon" — publish a menu.
-                            </span>
-                            <Link to={`/${tenantSlug}/admin/menus`} className="font-semibold underline hover:no-underline">
-                                Go to Menus
-                            </Link>
-                        </div>
-                    )}
-
-                    <div className="grid gap-4 md:grid-cols-2">
-                        <section aria-labelledby="dash-menus" className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-                            <h3 id="dash-menus" className="text-sm font-semibold text-gray-700">Menus</h3>
-                            {data.menus.length === 0 && <p className="mt-1 text-sm text-gray-500">You have no menus yet.</p>}
-                            <dl className="mt-3 grid grid-cols-3 gap-3">
-                                {STATUSES.map((s) => (
-                                    <div key={s} className="rounded-xl border border-gray-100 p-3 text-center">
-                                        <dd data-testid={`menus-${s.toLowerCase()}`} className="text-2xl font-bold text-gray-900">
-                                            {counts[s]}
-                                        </dd>
-                                        <dt className="mt-1">
-                                            <span className={`inline-flex rounded-full border px-2 py-0.5 text-xs font-medium ${MENU_STATUS_CLASSES[s]}`}>
-                                                {s}
-                                            </span>
-                                        </dt>
-                                    </div>
-                                ))}
-                            </dl>
-                        </section>
-
-                        <section aria-labelledby="dash-soldout" className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-                            <h3 id="dash-soldout" className="text-sm font-semibold text-gray-700">Sold-out items</h3>
-                            <div className="mt-3 flex items-center gap-3">
-                                <PackageX aria-hidden="true" className="h-8 w-8 shrink-0 text-gray-400" />
-                                {soldOutTotal === 0 ? (
-                                    <p className="text-lg font-semibold text-gray-900">No items sold out</p>
-                                ) : (
-                                    <Link to={soldOutLink(withSoldOut[0].menu.id)} className="text-lg font-semibold text-amber-700 underline hover:no-underline">
-                                        {soldOutTotal} {soldOutTotal === 1 ? "item" : "items"} sold out
-                                    </Link>
-                                )}
-                            </div>
-                            {withSoldOut.length > 1 && (
-                                <ul className="mt-3 space-y-1 text-sm">
-                                    {withSoldOut.map((s) => (
-                                        <li key={s.menu.id}>
-                                            <Link to={soldOutLink(s.menu.id)} className="text-gray-700 underline hover:no-underline">
-                                                {s.menu.name}: {s.count} sold out
-                                            </Link>
-                                        </li>
-                                    ))}
-                                </ul>
-                            )}
-                        </section>
+        <div className="db-page">
+            <div className="db-head">
+                <div><h2 ref={heading} tabIndex={-1}>Dashboard</h2><p>{date}</p></div>
+                {!fresh && (
+                    <div className="db-acts">
+                        <Link className="db-btn" to={menusPath}><Pencil aria-hidden="true" />Edit menus</Link>
+                        <Link className="db-btn" to={`${base}/qrcode`}><QrCode aria-hidden="true" />QR code</Link>
+                        <Link className="db-btn" to={`${menusPath}/new`}><Plus aria-hidden="true" />Create menu</Link>
                     </div>
+                )}
+            </div>
 
-                    {/* AGF-S2-24 */}
-                    {tenantSlug && <MenuViewsCard businessId={tenantSlug} />}
-                    {tenantSlug && <PlanCard plansHref={`/${tenantSlug}/admin/plans`} />}
-
-                    <section aria-labelledby="dash-actions" className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-                        <h3 id="dash-actions" className="text-sm font-semibold text-gray-700">Quick actions</h3>
-                        <div className="mt-3 grid gap-2 sm:grid-cols-3">
-                            <Link to={`/${tenantSlug}/admin/menus/new`} className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand-dark px-4 py-2.5 text-sm font-semibold text-white hover:bg-rose-700">
-                                <Plus aria-hidden="true" className="h-4 w-4" /> Create menu
-                            </Link>
-                            <Link to={`/${tenantSlug}/admin/qrcode`} className="inline-flex items-center justify-center gap-2 rounded-xl border border-gray-200 px-4 py-2.5 text-sm font-semibold text-gray-800 hover:bg-gray-50">
-                                <QrCode aria-hidden="true" className="h-4 w-4" /> View QR code
-                            </Link>
-                            {guestMenuUrl ? (
-                                <a
-                                    href={guestMenuUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-gray-200 px-4 py-2.5 text-sm font-semibold text-gray-800 hover:bg-gray-50"
-                                >
-                                    <ExternalLink aria-hidden="true" className="h-4 w-4" /> Open guest menu
-                                </a>
-                            ) : (
-                                // AGF-S2-20: invalid configured address → no link (fail closed)
-                                <span className="inline-flex items-center justify-center rounded-xl border border-dashed border-gray-200 px-4 py-2.5 text-sm text-gray-500">
-                                    Guest menu link unavailable
-                                </span>
-                            )}
-                        </div>
-                    </section>
-                </>
+            {waiting ? (
+                <section className="db-s db-panel" aria-label="Guest menu"><p className="db-line" role="status">Loading your dashboard…</p><Bones height={18} /></section>
+            ) : (
+                <section className="db-s db-panel" aria-labelledby={menusFailed ? undefined : "db-status"} aria-label={menusFailed ? "Guest menu" : undefined}>
+                    {menusFailed ? <Failed title="Your menus couldn't be loaded" text="So we can't say what guests see right now, or what is sold out." onRetry={() => retry("menus")} />
+                        : open ? <Visible seen={seen} opening={openingStatus({ open24_7: business?.open24_7, hours: business?.businessHours, timeZone: business?.timeZone }, now).label} guestUrl={tenantSlug ? publicMenuUrl(tenantSlug) : null} />
+                        : <ComingSoon menus={checked} fresh={fresh} menusPath={menusPath} />}
+                    {alerts.length + soldOut.length > 0 ? (
+                        <ul className="db-todo" aria-label="Needs attention">
+                            <Alerts alerts={alerts} base={base} onRetry={(what) => (what === "specials" ? retry(what) : recheck(what))} />
+                            {soldOut.length > 0 && <SoldOutDishes key={tries.menus} rows={soldOut} menusPath={menusPath} onKnown={onKnown} />}
+                        </ul>
+                    ) : open && ready(specials) && <p className="db-none">Nothing needs attention. No dishes are sold out.</p>}
+                </section>
             )}
+
+            <div className={fresh ? "db-pair" : "db-part"}>
+                {fresh && <FirstSteps menus={checked} menusPath={menusPath} />}
+                <ViewsPart stats={ready(views) ? views : null} failed={views === "failed"} fresh={fresh} qrPath={`${base}/qrcode`} onRetry={() => retry("views")} />
+            </div>
+
+            {!fresh && (
+                <div className={menus === "failed" ? "db-pair db-one" : "db-pair"}>
+                    {waiting ? <Box title="Menus"><Bones height={150} /></Box> : ready(menus) && <Menus menus={checked} source={menus} menusPath={menusPath} />}
+                    <RunningSpecials specials={specials} hidden={new Set(broken.map((a) => a.key))} unseen={!menusFailed && !open} today={today} path={`${base}/specials`} onRetry={() => retry("specials")} />
+                </div>
+            )}
+            <PlanCard view={plan} plansHref={`${base}/plans`} />
         </div>
+    );
+}
+
+function Visible({ seen, opening, guestUrl }: { seen: CheckedMenu[]; opening: string; guestUrl: string | null }) {
+    const total = seen.reduce((sum, m) => sum + visible(m).length, 0);
+    return (
+        <div className="db-line">
+            <CircleCheck aria-hidden="true" />
+            <div><h3 id="db-status">Guests can see your menu</h3><p>{[`${many(seen.length, "menu")}, ${dishes(total)}`, opening.replace(" · ", ", ")].filter(Boolean).join(" · ")}</p></div>
+            {guestUrl ? <a className="db-btn db-sm" href={guestUrl} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />Open guest menu</a>
+                : <span>Guest menu link unavailable</span> /* AGF-S2-20: invalid configured address → no link (fail closed) */}
+        </div>
+    );
+}
+
+function ComingSoon({ menus, fresh, menusPath }: { menus: CheckedMenu[]; fresh: boolean; menusPath: string }) {
+    const live = menus.filter((m) => m.status === "Live"), hidden = menus.filter((m) => m.status === "Private");
+    const why = live.length === 1 ? `${live[0].name} is published, but guests can see none of its dishes.`
+        : live.length ? "Your menus are published, but guests can see none of their dishes."
+        : hidden.length ? `${hidden.length === 1 ? `${hidden[0].name} is` : "Your published menus are"} private. Guests see only menus that are published and public.`
+        : fresh ? "No menu is published yet." : "No menu is published.";
+    return (
+        <div className="db-line db-off">
+            <TriangleAlert aria-hidden="true" />
+            <div><h3 id="db-status">Guests see “Menu coming soon”</h3><p>{why}</p></div>
+            {!fresh && <Link className="db-btn db-sm db-new" to={live.length === 1 ? `${menusPath}/${live[0].id}` : menusPath}>{live.length === 1 ? "Add or show dishes" : "Go to Menus"}</Link>}
+        </div>
+    );
+}
+
+function Alerts({ alerts, base, onRetry }: { alerts: Alert[]; base: string; onRetry: (what: string) => void }) {
+    const [all, setAll] = useState(false);
+    const list = useRef<HTMLLIElement>(null);
+    const more = alerts.length - SHOWN_ALERTS;
+    useEffect(() => { if (all) list.current?.querySelector<HTMLElement>("a, button")?.focus(); }, [all]); // the pressed button is gone
+    return (
+        <>
+            {alerts.slice(0, all ? undefined : SHOWN_ALERTS).map((a, i) => (
+                <li key={a.key} ref={i === SHOWN_ALERTS ? list : undefined} className={`db-al ${a.red ? "db-red" : ""}`}>
+                    {a.red ? <CircleAlert aria-hidden="true" /> : <TriangleAlert aria-hidden="true" />}
+                    <div><b>{a.title}</b><p>{a.text}</p></div>
+                    {a.retry ? <button type="button" className="db-btn db-sm" onClick={() => onRetry(a.retry!)}>{a.action}{a.about && <Sr>{a.about}</Sr>}</button>
+                        : <Link className="db-btn db-sm" to={`${base}/${a.to}`}>{a.action}{a.about && <Sr>{a.about}</Sr>}</Link>}
+                </li>
+            ))}
+            {!all && more > 0 && <li className="db-al"><button type="button" className="db-link" onClick={() => setAll(true)}>Show {more} more</button></li>}
+        </>
+    );
+}
+
+/** AGF FE-R1: only what needs the owner; dates and wording as on Subscription & Plans */
+function renewalAlert(r: OwnerRenewal): Alert[] {
+    const row = { key: "plan", action: "Open plan", to: "plans", red: true };
+    if (r.state === "PAST_DUE") return [{ ...row, title: "Your last payment didn't go through", text: `Update your card${r.graceUntil ? ` by ${trialEndDate(r.graceUntil, r.timeZone)}` : ""} to keep your plan.` }];
+    if (r.state === "ENDED_PAYMENT_FAILED") return [{ ...row, title: "Your plan ended because the payment didn't go through", text: "Your published menus stay online. Choose a plan to continue." }];
+    return [];
+}
+
+function FirstSteps({ menus, menusPath }: { menus: CheckedMenu[]; menusPath: string }) {
+    const filled = menus.find((m) => visible(m).length > 0), menu = filled ?? menus[0];
+    const steps = [
+        { title: "Create a menu", text: "For example lunch, or everything you serve.", done: Boolean(menu), action: "Create menu", to: `${menusPath}/new` },
+        { title: "Add your dishes", text: "A name and a price are enough to start.", done: Boolean(filled), action: "Add dishes", to: `${menusPath}/${menu?.id}` },
+        { title: "Publish the menu", text: "Until then guests see “Menu coming soon”.", done: false, action: "Go to menu", to: `${menusPath}/${menu?.id}` },
+    ];
+    const next = steps.findIndex((s) => !s.done);
+    return (
+        <Box title="Get your menu online" extra={<p>{next} of 3 done</p>}>
+            <ol className="db-steps">
+                {steps.map((s, i) => (
+                    <li key={s.title} className={s.done ? "db-done" : i === next ? "db-next" : undefined}>
+                        <span className="db-num" aria-hidden="true">{s.done ? <Check /> : i + 1}</span>
+                        <div><b>{s.title}{s.done && <Sr>(done)</Sr>}</b><p>{s.text}</p></div>
+                        {i === next && <Link className="db-btn db-new" to={s.to}>{i === 0 && <Plus aria-hidden="true" />}{s.action}</Link>}
+                    </li>
+                ))}
+            </ol>
+        </Box>
+    );
+}
+
+function Menus({ menus, source, menusPath }: { menus: CheckedMenu[]; source: OwnMenu[]; menusPath: string }) {
+    const text = (m: CheckedMenu) => {
+        if (m.status !== "Live") return m.status === "Private" ? "Hidden from guests" : "Not published";
+        if (m.dishes === null) return "Couldn't be checked";
+        const list = visible(m), out = list.filter((d) => d.status === "OUT_OF_STOCK").length;
+        return list.length ? `${dishes(list.length)}${out ? `, ${out} sold out` : ""}` : "No dishes guests can see";
+    };
+    return (
+        <Box title="Menus" extra={<Link className="db-link" to={menusPath}>{menus.length > SHOWN ? `All ${menus.length} menus` : "Manage menus"}</Link>}>
+            {menus.length === 0 && <p className="db-soft">You have no menus yet.</p>}
+            <ul className="db-rows">
+                {menus.slice(0, SHOWN).map((m, i) => (
+                    <li key={m.id}>
+                        <div>
+                            <Link className="db-name2" to={`${menusPath}/${m.id}`}>{m.name}</Link>
+                            <span className={`db-note ${m.status === "Live" && !visible(m).length ? "db-warn" : ""}`}>{text(m)}</span>
+                        </div>
+                        <MenuStatusBadge menu={source[i]} />
+                    </li>
+                ))}
+            </ul>
+        </Box>
+    );
+}
+
+function RunningSpecials({ specials, hidden, unseen, today, path, onRetry }: { specials: Part<Specials>; hidden: Set<string>; unseen: boolean; today: string; path: string; onRetry: () => void }) {
+    const title = "Specials running now";
+    if (specials === "loading") return <Box title={title}><Bones height={70} /></Box>;
+    if (specials === "failed") return <Box title={title}><Failed title="Specials couldn't be loaded" onRetry={onRetry} /></Box>;
+    const running = [
+        ...specials.dish.map((s) => ({ ...s, name: s.itemName })),
+        ...specials.category.map((s) => ({ ...s, name: `${s.categoryName}, ${s.discountPercent}% off` })),
+    ].filter((s) => s.status === "ACTIVE" && !hidden.has(s.id));
+    const any = specials.dish.length + specials.category.length > 0;
+    return (
+        <Box title={title} extra={<Link className="db-link" to={path}>{any ? "Manage specials" : "Add a special"}</Link>}>
+            {unseen && running.length > 0 ? <p className="db-soft">Guests see no specials until they can see a menu.</p>
+                : running.length === 0 ? <p className="db-soft">No special is running{hidden.size > 0 && " that guests can see"}.</p>
+                : <ul className="db-rows">{running.slice(0, SHOWN).map((s) => <li key={s.id}><b>{s.name}</b><span>{specialTime(s, today)}</span></li>)}</ul>}
+            {!unseen && running.length > SHOWN && <p className="db-soft">and {running.length - SHOWN} more</p>}
+        </Box>
     );
 }

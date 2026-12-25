@@ -10,9 +10,10 @@ test.describe("J16 menu views", () => {
     test("a guest opening the menu raises today's views on the dashboard", async ({ page, browser }) => {
         const today = page.getByTestId("views-today");
         await page.goto(`/${BUSINESS_ID}/admin`);
-        await expect(page.getByRole("heading", { name: "Menu views" })).toBeVisible();
-        await expect(today).toHaveText(/^\d+$/);
-        const before = Number(await today.textContent());
+        // AGF-S2-59: before the first view of all, the dashboard explains how to start instead of showing zeros
+        await expect(today.or(page.getByText("No views yet"))).toBeVisible();
+        const views = async () => (await today.isVisible() ? parseInt((await today.textContent())!.replace(/,/g, ""), 10) : 0);
+        const before = await views();
 
         const guest = await guestPage(browser);
         await guest.goto(guestMenuPath);
@@ -20,9 +21,9 @@ test.describe("J16 menu views", () => {
         await guest.close();
 
         await page.reload();
-        await expect(today).toHaveText(/^\d+$/);
-        expect(Number(await today.textContent())).toBeGreaterThan(before);
-        await expect(page.getByText("Counts how often your guest menu was opened, including reloads. Not unique visitors.")).toBeVisible();
+        await expect(today).toHaveText(/^[\d,]+ views?$/);
+        expect(await views()).toBeGreaterThan(before);
+        await expect(page.getByText("A view is one opening of your guest menu. Reloads and your own visits count too, so this is not the number of guests.")).toBeVisible();
     });
 
     test("the guest menu footer opens the menu-views privacy notice", async ({ browser }) => {
