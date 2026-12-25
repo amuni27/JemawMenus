@@ -1,0 +1,81 @@
+/* AGF-S2-57: Create and Edit Menu. A separate file on purpose: shared Tailwind styles count toward the guest menu's download limit. */
+.mf-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.mf-page { position: relative; max-width: 1120px; margin-inline: auto; }
+.mf-page :is(a, button):focus-visible { outline: 2px solid #111827; outline-offset: 2px; }
+.mf-back { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; margin-bottom: 4px; border-radius: 6px; font-size: 14px; line-height: 20px; font-weight: 500; color: #4b5563; }
+.mf-back:hover { color: #be123c; text-decoration: underline; text-underline-offset: 3px; }
+.mf-back svg { width: 16px; height: 16px; }
+.mf-page h2 { font-size: 24px; line-height: 32px; font-weight: 700; color: #111827; }
+.mf-intro { margin-bottom: 20px; font-size: 15px; line-height: 22px; color: #4b5563; }
+
+.mf-work { display: grid; gap: 16px; }
+.mf-box { min-width: 0; padding: 24px; border: 1px solid #e5e7eb; border-radius: 16px; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / .05); }
+.mf-box h3 { margin-bottom: 12px; font-size: 16px; line-height: 24px; font-weight: 600; color: #111827; }
+.mf-field { min-width: 0; }
+.mf-field + .mf-field, .mf-pair + .mf-field { margin-top: 16px; }
+.mf-field > label:not(.mf-pick), .mf-field legend { display: block; margin-bottom: 6px; font-size: 14px; line-height: 20px; font-weight: 500; color: #374151; }
+.mf-field > :is(input, select, textarea) { display: block; width: 100%; min-height: 44px; padding: 10px 14px; border: 1px solid #6b7280; border-radius: 10px; background: #fff; font-size: 15px; line-height: 22px; color: #111827; }
+.mf-field > select { appearance: none; padding-right: 40px; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23374151' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center / 18px; }
+.mf-field > select:disabled { background-color: #f3f4f6; color: #4b5563; opacity: 1; }
+.mf-field > textarea { height: 68px; min-height: 68px; resize: vertical; }
+.mf-field > :is(input, select, textarea):focus-visible { outline: 2px solid #e11d48; outline-offset: 1px; border-color: #e11d48; }
+.mf-field > [aria-invalid=true] { border-color: #b91c1c; box-shadow: inset 0 0 0 1px #b91c1c; }
+.mf-help, .mf-error, .mf-plan { margin-top: 6px; font-size: 13px; line-height: 18px; color: #4b5563; text-wrap: pretty; }
+.mf-error { display: flex; align-items: flex-start; gap: 6px; font-weight: 500; color: #b91c1c; }
+.mf-error span { min-width: 0; overflow-wrap: anywhere; }
+.mf-error svg { flex: none; width: 16px; height: 16px; margin-top: 1px; }
+.mf-error button { flex: none; min-height: 24px; margin-top: -3px; font-weight: 600; text-decoration: underline; }
+.mf-plan { margin-top: 8px; color: #78350f; }
+
+.mf-pick { display: flex; align-items: flex-start; gap: 10px; padding: 10px 14px; border: 1px solid #d1d5db; border-radius: 10px; cursor: pointer; }
+.mf-pick + .mf-pick { margin-top: 8px; }
+.mf-pick:hover { background: #f9fafb; }
+.mf-pick:has(:checked) { border-color: #e11d48; background: #fff1f2; }
+.mf-pick input { flex: none; width: 18px; height: 18px; margin-top: 1px; accent-color: #e11d48; }
+.mf-pick input:focus-visible { outline: 2px solid #111827; outline-offset: 2px; }
+@supports selector(:has(*)) { /* the whole choice shows the focus */
+    .mf-pick:has(:focus-visible) { outline: 2px solid #111827; outline-offset: 2px; }
+    .mf-pick input:focus-visible { outline: none; }
+}
+.mf-pick > span { min-width: 0; }
+.mf-pick b { display: flex; align-items: center; gap: 6px; font-size: 14px; line-height: 20px; font-weight: 600; color: #111827; }
+.mf-pick svg { width: 16px; height: 16px; color: #4b5563; }
+.mf-pick small { display: block; margin-top: 2px; font-size: 13px; line-height: 18px; color: #4b5563; text-wrap: pretty; }
+
+.mf-after { margin-top: 16px; padding: 12px 14px; border: 1px solid #e5e7eb; border-radius: 10px; background: #f9fafb; font-size: 13px; line-height: 18px; color: #4b5563; text-wrap: pretty; }
+.mf-after p:first-child { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-bottom: 6px; }
+.mf-after b { font-weight: 600; color: #111827; }
+.mf-after [data-testid=menu-status] { gap: 6px; padding: 3px 10px 3px 8px; font-size: 13px; line-height: 18px; white-space: nowrap; }
+.mf-after svg { width: 14px; height: 14px; }
+
+.mf-actions { display: flex; gap: 8px; margin-top: 16px; }
+.mf-actions .mf-btn { flex: 1; }
+.mf-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 8px 16px; border: 1px solid #d1d5db; border-radius: 8px; background: #fff; font-size: 14px; line-height: 20px; font-weight: 500; text-align: center; color: #111827; }
+.mf-btn:hover { background: #f3f4f6; }
+.mf-btn:disabled { opacity: .65; cursor: default; }
+.mf-save { border-color: #e11d48; background: #e11d48; font-weight: 600; color: #fff; }
+.mf-save:hover { background: #be123c; }
+
+.mf-failed, .mf-refused { margin-bottom: 16px; }
+.mf-failed:focus, .mf-refused:focus { outline: none; } /* read out after a failed save; not a control */
+.mf-failed { display: flex; gap: 10px; padding: 14px 16px; border: 1px solid #fecaca; border-radius: 12px; background: #fef2f2; font-size: 14px; line-height: 20px; color: #b91c1c; }
+.mf-failed p { min-width: 0; overflow-wrap: anywhere; }
+.mf-failed svg { flex: none; width: 18px; height: 18px; margin-top: 1px; }
+.mf-refused section { padding: 14px 16px; border-radius: 12px; }
+.mf-refused .mf-btn { margin-top: 12px; }
+
+.mf-wait i { display: block; height: 44px; border-radius: 8px; background: #e5e7eb; animation: mf-wait 1.6s ease-in-out infinite; }
+.mf-wait i + i { margin-top: 16px; }
+@keyframes mf-wait { 50% { opacity: .5; } }
+
+@media (min-width: 1024px) { .mf-work { grid-template-columns: minmax(0, 1fr) 360px; align-items: start; gap: 20px; } } /* two columns need room beside the sidebar */
+@media (min-width: 1200px) { .mf-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; } .mf-pair .mf-field + .mf-field { margin-top: 0; } }
+@media (max-width: 1199px) { .mf-pair .mf-field + .mf-field { margin-top: 16px; } }
+@media (max-width: 767px) {
+    .mf-back { min-height: 44px; margin-bottom: 0; }
+    .mf-intro { margin-bottom: 16px; }
+    .mf-box { padding: 16px; }
+    .mf-btn { min-height: 44px; }
+    .mf-field > :is(input, select, textarea) { font-size: 16px; } /* smaller text makes iPhones zoom in */
+}
+@media (prefers-reduced-motion: reduce) { .mf-wait i { animation: none; } }

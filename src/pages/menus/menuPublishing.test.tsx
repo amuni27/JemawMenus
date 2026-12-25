@@ -50,7 +50,9 @@ function renderAt(path: string) {
 
 const nameInput = () => screen.getAllByRole("textbox")[0] as HTMLInputElement;
 const typeSelect = () => screen.getByLabelText("Menu Type") as HTMLSelectElement;
-const visibilitySelect = () => screen.getByLabelText("Visibility") as HTMLSelectElement;
+// AGF-S2-57: Visibility is two choices instead of a list
+const visibility = () => (within(screen.getByRole("group", { name: "Visibility" })).getAllByRole("radio") as HTMLInputElement[]).find((r) => r.checked)?.value;
+const choose = (name: "Public" | "Private") => fireEvent.click(screen.getByRole("radio", { name }));
 const publishedToggle = () => screen.getByRole("checkbox", { name: /Published/ }) as HTMLInputElement;
 
 beforeEach(() => {
@@ -68,7 +70,7 @@ describe("menu form publishing controls", () => {
         await screen.findByRole("option", { name: "Lunch" });
 
         expect(publishedToggle().checked).toBe(false);
-        expect(visibilitySelect().value).toBe("PUBLIC");
+        expect(visibility()).toBe("PUBLIC");
         expect(screen.getByText(/Guests can't see this menu until you publish it/)).toBeTruthy();
 
         fireEvent.change(nameInput(), { target: { value: "Dinner" } });
@@ -87,9 +89,9 @@ describe("menu form publishing controls", () => {
 
         fireEvent.change(nameInput(), { target: { value: "Staff" } });
         fireEvent.change(typeSelect(), { target: { value: "t-lunch" } });
-        fireEvent.change(visibilitySelect(), { target: { value: "PRIVATE" } });
+        choose("Private");
         fireEvent.click(publishedToggle());
-        expect(screen.getByText(/Only you can see this menu/)).toBeTruthy();
+        expect(screen.getByText("It's published, but only you can see it.")).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: "Save Menu" }));
 
         await waitFor(() => expect(createMenu).toHaveBeenCalled());
@@ -102,12 +104,12 @@ describe("menu form publishing controls", () => {
         updateMenu.mockResolvedValue({ status: 200, data: {} });
         renderAt("/biz-1/admin/menus/m1/edit");
         await screen.findByRole("option", { name: "Lunch" });
-        await waitFor(() => expect(visibilitySelect().value).toBe("PRIVATE"));
+        await waitFor(() => expect(visibility()).toBe("PRIVATE"));
         expect(publishedToggle().checked).toBe(false);
 
-        fireEvent.change(visibilitySelect(), { target: { value: "PUBLIC" } });
+        choose("Public");
         fireEvent.click(publishedToggle());
-        fireEvent.click(screen.getByRole("button", { name: "Update" }));
+        fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
         await waitFor(() => expect(updateMenu).toHaveBeenCalled());
         expect(updateMenu.mock.calls[0]).toEqual(["m1", expect.objectContaining({ visibility: "PUBLIC", isActive: true })]);

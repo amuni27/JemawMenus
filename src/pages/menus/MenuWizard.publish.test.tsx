@@ -35,7 +35,7 @@ function renderWizard(onSave: unknown, initial?: Record<string, unknown>) {
 
 const nameInput = () => screen.getAllByRole("textbox")[0] as HTMLInputElement;
 const published = () => screen.getByRole("checkbox", { name: /Published/ }) as HTMLInputElement;
-const submit = () => fireEvent.click(screen.getByRole("button", { name: /^(Save Menu|Update)$/ }));
+const submit = () => fireEvent.click(screen.getByRole("button", { name: /^(Save Menu|Save changes)$/ }));
 
 async function fillNew() {
     await screen.findByRole("option", { name: "Lunch" });
@@ -75,7 +75,7 @@ describe("menu form: publishing refused", () => {
         renderWizard(onSave, { name: "Lunch", menuTypeId: "mt-lunch", description: "", visibility: "PRIVATE", isActive: true });
         await screen.findByRole("option", { name: "Lunch" });
         fireEvent.change(nameInput(), { target: { value: "Brunch" } });
-        fireEvent.change(screen.getByLabelText("Visibility", { exact: false }), { target: { value: "PUBLIC" } });
+        fireEvent.click(screen.getByRole("radio", { name: "Public" }));
         submit();
 
         await screen.findByRole("alert");

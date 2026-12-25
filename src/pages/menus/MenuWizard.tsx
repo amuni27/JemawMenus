@@ -1,23 +1,46 @@
-import {useEffect, useState} from "react";
+import {useCallback, useEffect, useRef, useState, type ReactNode} from "react";
 import { useFieldErrors } from "../../utils/fieldErrors";
-import { FormInput } from "../../components/form/FormInput";
-import { FormSelect } from "../../components/form/FormSelect";
-import { FormTextarea } from "../../components/form/FormTextarea";
-import Button from "../../components/ui/Button";
 import {MenuDto, MenuType} from "../../types/menu";
 import menuApi from "../../api/menuApi";
 import { errorMessage } from "../../utils/errorMessage";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
+import { CircleAlert, Globe, Lock } from "lucide-react";
 import { usePublishPermission } from "../../hooks/usePublishPermission";
 import PublishRefusalNotice from "../../components/menu/PublishRefusalNotice";
 import { publishRefusal, type PublishRefusal } from "../../utils/publishRefusal";
+import MenuStatusBadge from "../../components/menu/MenuStatusBadge";
+import { menuStatus } from "../../utils/menuStatus";
+import "./menuForm.css";
 
 interface Props {
   initial?: Partial<MenuDto>;
   onSave: (data: MenuDto) => Promise<void>;
 }
 
-// Single-step menu form (AGF-S1-14: the unused 3-step stepper was removed; same card style)
+const DESCRIPTION_LIMIT = 255; // what the database column holds; a longer one can't be saved
+const VISIBILITY = [
+  { value: "PUBLIC", label: "Public", Icon: Globe, help: "Guests can see it once it's published." },
+  { value: "PRIVATE", label: "Private", Icon: Lock, help: "Only you can see it, even when published." },
+];
+
+type FieldAria = { id: string; "aria-invalid"?: true; "aria-describedby"?: string };
+
+/** A label, its control, its error and its help. The control gets the ids that tie them together. */
+function Field({ id, label, error, help, action, children }: {
+  id: string; label: string; error?: string; help?: string; action?: ReactNode; children: (aria: FieldAria) => ReactNode;
+}) {
+  const describedBy = [error && `${id}-error`, help && `${id}-help`].filter(Boolean).join(" ");
+  return (
+      <div className="mf-field">
+        <label htmlFor={id}>{label}</label>
+        {children({ id, "aria-invalid": error ? true : undefined, "aria-describedby": describedBy || undefined })}
+        {error && <p className="mf-error"><CircleAlert aria-hidden="true" /><span id={`${id}-error`}>{error}</span>{action}</p>}
+        {help && <p className="mf-help" id={`${id}-help`}>{help}</p>}
+      </div>
+  );
+}
+
+// Single-step menu form (AGF-S1-14); in the approved design since AGF-S2-57: details, and beside them who will see the menu
 export default function MenuWizard({ initial, onSave }: Props) {
   const isEdit = Boolean(initial);
 
@@ -44,28 +67,38 @@ export default function MenuWizard({ initial, onSave }: Props) {
   const [menuTypesLoading, setMenuTypesLoading] = useState(true);
   const [menuTypesError, setMenuTypesError] = useState<string>("");
 
+  const form = useRef<HTMLDivElement>(null);
+  const typeSelect = useRef<HTMLSelectElement>(null);
+
+  const loadMenuTypes = useCallback(() => menuApi
+      .listMenuTypes()
+      .then((items) => setMenuTypes(items.data))
+      .catch((err) => setMenuTypesError(errorMessage(err, "Failed to load menu types")))
+      .finally(() => setMenuTypesLoading(false)), []);
+
   useEffect(() => {
-    let mounted = true;
+    void loadMenuTypes();
+  }, [loadMenuTypes]);
 
-    menuApi
-        .listMenuTypes()
-        .then((items) => {
-          if (!mounted) return;
-          setMenuTypes(items.data);
-        })
-        .catch((err) => {
-          if (!mounted) return;
-          setMenuTypesError(errorMessage(err, "Failed to load menu types"));
-        })
-        .finally(() => {
-          if (!mounted) return;
-          setMenuTypesLoading(false);
-        });
+  // "Try again" goes away when it is used, so the focus continues on the list it belongs to
+  const [typesRetried, setTypesRetried] = useState(false);
+  const retryMenuTypes = () => {
+    setMenuTypesError("");
+    setMenuTypesLoading(true);
+    setTypesRetried(true);
+    void loadMenuTypes();
+  };
+  useEffect(() => {
+    if (typesRetried && !menuTypesLoading) typeSelect.current?.focus();
+  }, [typesRetried, menuTypesLoading]);
 
-    return () => {
-      mounted = false;
-    };
-  }, []);
+  // After a save that didn't work: to the first field with an error, or else to the message above the form
+  const [failedSaves, setFailedSaves] = useState(0);
+  useEffect(() => {
+    if (!failedSaves) return;
+    const first = (selector: string) => form.current?.querySelector<HTMLElement>(selector);
+    (first("[aria-invalid=true]") ?? first("[data-save-message]"))?.focus();
+  }, [failedSaves]);
 
   // Each field gets its own error; the description is optional
   const validate = () => {
@@ -73,6 +106,7 @@ export default function MenuWizard({ initial, onSave }: Props) {
     if (!data.name.trim()) e.name = "Name is required";
     if (!data.menuTypeId) e.menuTypeId = "Menu type is required";
     setErrors(e);
+    if (Object.keys(e).length > 0) setFailedSaves((n) => n + 1);
     return Object.keys(e).length === 0;
   };
 
@@ -100,6 +134,7 @@ export default function MenuWizard({ initial, onSave }: Props) {
       if (kind) {
         setRefusal({ kind, message: (err as { response?: { data?: { message?: string } } }).response?.data?.message });
         setSaving(false);
+        setFailedSaves((n) => n + 1);
         return;
       }
       // Field errors appear under their fields; otherwise the server message is shown (AGF-S2-11)
@@ -108,6 +143,7 @@ export default function MenuWizard({ initial, onSave }: Props) {
         visibility: data.visibility, isActive: data.isActive,
       }, "Failed to save menu") ?? "");
       setSaving(false);
+      setFailedSaves((n) => n + 1);
     }
   };
 
@@ -116,113 +152,110 @@ export default function MenuWizard({ initial, onSave }: Props) {
       ...d,
       [field]: value,
     }));
+    if (errors[field] && String(value ?? "").trim()) setErrors((all) => ({ ...all, [field]: "" }));
   };
 
-  return (
-      <div className="bg-white rounded-2xl border border-gray-200 p-8 mx-auto max-w-xl shadow-sm">
-        <h2 className="mb-6 text-lg font-semibold text-gray-900">{isEdit ? "Edit menu" : "Create menu"}</h2>
+  // What the menu will be after saving, in the words of the Menus page. The server decides whether it may go live.
+  const chosen = { active: Boolean(data.isActive), visibility: data.visibility };
+  const status = menuStatus(chosen);
+  const now = isEdit ? menuStatus({ active: initial?.isActive, visibility: initial?.visibility }) : undefined;
+  const cantPublish = status !== "Live" || now === "Live" ? undefined
+      : refusal?.kind === "verification" ? "Verify your email first"
+      : refusal || publishAllowed === false ? (plansVisible === false ? "Contact the Agafari team to choose a plan" : "Choose a plan first")
+      : undefined;
+  const effect = status === "Live" ? "Guests can see this menu with your QR code."
+      : status === "Private" ? "It's published, but only you can see it."
+      : data.visibility === "PRIVATE" ? "Guests can't see this menu. It would stay hidden after publishing, because it's Private."
+      : "Guests can't see this menu until you publish it.";
 
+  return (
+      <div ref={form}>
         {saveError && (
-            <p role="alert" className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{saveError}</p>
+            <div className="mf-failed" data-save-message tabIndex={-1}>
+              <CircleAlert aria-hidden="true" /><p role="alert">{saveError}</p>
+            </div>
         )}
         {refusal && (
-            <div className="mb-4">
+            <div className="mf-refused" data-save-message tabIndex={-1}>
               <PublishRefusalNotice kind={refusal.kind} message={refusal.message} businessId={tenantSlug} plansVisible={plansVisible}>
-                <Button variant="secondary" className="mt-3" onClick={() => saveMenu(true)} disabled={saving}>
+                <button type="button" className="mf-btn" onClick={() => saveMenu(true)} disabled={saving}>
                   {isEdit ? "Save my changes without publishing" : "Save as draft instead"}
-                </Button>
+                </button>
               </PublishRefusalNotice>
             </div>
         )}
 
-        <div className="space-y-4">
-          <FormInput
-              label="Menu Name"
-              value={data.name}
-              error={errors.name || serverErrors.errorFor("name", data.name)}
-              onChange={(e) => handleChange("name", e.target.value)}
-          />
+        <div className="mf-work">
+          <section className="mf-box" aria-labelledby="mf-details">
+            <h3 id="mf-details">Menu details</h3>
+            <div className="mf-pair">
+              <Field id="mf-name" label="Menu Name" error={errors.name || serverErrors.errorFor("name", data.name)}>
+                {(aria) => <input {...aria} type="text" required autoComplete="off" value={data.name} onChange={(e) => handleChange("name", e.target.value)} />}
+              </Field>
+              {/* AGF-S2-23: shown to guests who choose Amharic */}
+              <Field id="mf-name-am" label="Name in Amharic (optional)" help="Guests who choose Amharic see this name."
+                     error={serverErrors.errorFor("nameAm", (data.nameAm ?? "").trim())}>
+                {(aria) => <input {...aria} type="text" lang="am" maxLength={255} autoComplete="off" value={data.nameAm ?? ""} onChange={(e) => handleChange("nameAm", e.target.value)} />}
+              </Field>
+            </div>
+            <Field id="mf-type" label="Menu Type" help="Guests first see the menu whose type fits the time of day."
+                   error={menuTypesError || errors.menuTypeId || serverErrors.errorFor("menuTypeId", data.menuTypeId)}
+                   action={menuTypesError && <button type="button" onClick={retryMenuTypes}>Try again</button>}>
+              {(aria) => (
+                  <select {...aria} ref={typeSelect} required disabled={menuTypesLoading} value={data.menuTypeId} onChange={(e) => handleChange("menuTypeId", e.target.value)}>
+                    <option value="">{menuTypesLoading ? "Loading..." : "Choose a type"}</option>
+                    {menuTypes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                  </select>
+              )}
+            </Field>
+            <Field id="mf-description" label="Description (optional)" error={serverErrors.errorFor("description", data.description ?? "")}
+                   help={`Shown on your Menus page. ${DESCRIPTION_LIMIT - (data.description ?? "").length} left.`}>
+              {(aria) => <textarea {...aria} rows={2} maxLength={DESCRIPTION_LIMIT} value={data.description ?? ""} onChange={(e) => handleChange("description", e.target.value)} />}
+            </Field>
+          </section>
 
-          {/* AGF-S2-23: shown to guests who choose Amharic */}
-          <FormInput
-              label="Name in Amharic (optional)"
-              aria-label="Name in Amharic (optional)"
-              lang="am"
-              maxLength={255}
-              value={data.nameAm ?? ""}
-              error={serverErrors.errorFor("nameAm", (data.nameAm ?? "").trim())}
-              onChange={(e) => handleChange("nameAm", e.target.value)}
-          />
-
-          <FormSelect
-              label="Menu Type"
-              value={data.menuTypeId}
-              error={errors.menuTypeId || serverErrors.errorFor("menuTypeId", data.menuTypeId) || menuTypesError}
-              onChange={(e) => handleChange("menuTypeId", e.target.value)}
-          >
-            <option value="">
-              {menuTypesLoading ? "Loading..." : "-- select --"}
-            </option>
-
-            {menuTypes.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-            ))}
-          </FormSelect>
-
-          <FormTextarea
-              label="Description (optional)"
-              value={data.description ?? ""}
-              error={serverErrors.errorFor("description", data.description ?? "")}
-              onChange={(e) => handleChange("description", e.target.value)}
-          />
-
-          {/* Publishing controls (AGF-S1-15) with the guest impact of each choice */}
-          <div>
-            <FormSelect
-                label="Visibility"
-                value={data.visibility ?? "PUBLIC"}
-                onChange={(e) => handleChange("visibility", e.target.value)}
-            >
-              <option value="PUBLIC">Public</option>
-              <option value="PRIVATE">Private – only you</option>
-            </FormSelect>
-            <p className="mt-1 text-xs text-gray-500">
-              {data.visibility === "PRIVATE"
-                  ? "Only you can see this menu. Guests never see it, even when published."
-                  : "Guests can see this menu on your QR menu once it is published."}
-            </p>
-          </div>
-
-          <div>
-            <label className="flex items-center gap-2 text-sm font-medium text-gray-700">
-              <input
-                  type="checkbox"
-                  checked={Boolean(data.isActive)}
-                  onChange={(e) => handleChange("isActive", e.target.checked)}
-                  className="h-4 w-4 rounded border-gray-300"
-              />
-              Published
-            </label>
-            <p className="mt-1 text-xs text-gray-500">
-              {data.isActive
-                  ? data.visibility === "PRIVATE"
-                      ? "Published, but Private: still hidden from guests."
-                      : "Live: guests can see this menu."
-                  : "Guests can't see this menu until you publish it."}
-            </p>
-            {/* AGF FE-3 (F-1): a hint only; the checkbox stays enabled and the server decides */}
-            {publishAllowed === false && (
-                <p className="mt-1 text-xs text-amber-900">Publishing needs a plan; you can save this menu as a draft.</p>
-            )}
-          </div>
-        </div>
-
-        <div className="mt-8 flex justify-between">
-          <Button onClick={() => saveMenu()} disabled={saving}>
-            {saving ? "Saving…" : isEdit ? "Update" : "Save Menu"}
-          </Button>
+          {/* Publishing controls (AGF-S1-15): two independent choices, and below them what they add up to */}
+          <section className="mf-box" aria-labelledby="mf-publishing">
+            <h3 id="mf-publishing">Publishing settings</h3>
+            <fieldset className="mf-field">
+              <legend>Visibility</legend>
+              {VISIBILITY.map(({ value, label, Icon, help }) => (
+                  <label key={value} className="mf-pick">
+                    <input type="radio" name="mf-visibility" value={value} checked={(data.visibility ?? "PUBLIC") === value} onChange={() => handleChange("visibility", value)}
+                           aria-labelledby={`mf-${value}`} aria-describedby={`mf-${value}-help`} />
+                    <span>
+                      <b><Icon aria-hidden="true" /><span id={`mf-${value}`}>{label}</span></b>
+                      <small id={`mf-${value}-help`}>{help}</small>
+                    </span>
+                  </label>
+              ))}
+            </fieldset>
+            <div className="mf-field">
+              <label className="mf-pick">
+                <input type="checkbox" checked={Boolean(data.isActive)} onChange={(e) => handleChange("isActive", e.target.checked)}
+                       aria-labelledby="mf-published" aria-describedby="mf-published-help" />
+                <span>
+                  <b id="mf-published">Published</b>
+                  <small id="mf-published-help">Tick this when the menu is ready.</small>
+                </span>
+              </label>
+              {/* AGF FE-3 (F-1): a hint only; the checkbox stays enabled and the server decides */}
+              {publishAllowed === false && <p className="mf-plan">Publishing needs a plan; you can save this menu as a draft.</p>}
+            </div>
+            <div className="mf-after" role="status" data-testid="after-saving">
+              {cantPublish ? (
+                  <><p><b>Can't be published yet.</b></p><p>{`${cantPublish}, or save it without publishing.`}</p></>
+              ) : (
+                  <><p><b>After saving:</b> <MenuStatusBadge menu={chosen} icon />{now && now !== status && ` now ${now}`}</p><p>{effect}</p></>
+              )}
+            </div>
+            <div className="mf-actions">
+              <Link to={`/${tenantSlug}/admin/menus`} className="mf-btn">Cancel</Link>
+              <button type="button" className="mf-btn mf-save" onClick={() => saveMenu()} disabled={saving}>
+                {saving ? "Saving…" : isEdit ? "Save changes" : "Save Menu"}
+              </button>
+            </div>
+          </section>
         </div>
       </div>
   );
