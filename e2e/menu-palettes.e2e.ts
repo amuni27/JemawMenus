@@ -181,6 +181,43 @@ test.describe("J41 menu palettes", () => {
         });
     }
 
+    // AGF-S2-45: Classic keeps the Agafari rose; the button is darker while hovered
+    test("a dish that isn't on the menu: its page follows the palette", async ({ browser, request }) => {
+        const NOT_FOUND: Record<string, [string, string]> = {
+            classic: ["rgb(225, 29, 72)", "rgb(190, 18, 60)"],
+            "coffee-house": [PALETTES["coffee-house"].brand, "rgb(87, 61, 43)"],
+            berbere: [PALETTES.berbere.brand, "rgb(128, 52, 10)"],
+            "blue-nile": [PALETTES["blue-nile"].brand, "rgb(23, 44, 105)"],
+            honey: [PALETTES.honey.brand, "rgb(110, 72, 0)"],
+            jacaranda: [PALETTES.jacaranda.brand, "rgb(100, 35, 105)"],
+        };
+        const guest = await guestPage(browser);
+        await guest.setViewportSize({ width: 390, height: 844 });
+        for (const [palette, [color, hovered]] of Object.entries(NOT_FOUND)) {
+            await publish(request, palette);
+            await guest.goto(`${guestMenuPath}/item/00000000-0000-4000-8000-00000000dead`);
+            const heading = guest.getByRole("heading", { level: 1, name: "This dish isn't on the menu right now" });
+            await expect(heading, palette).toBeFocused(); // announced by screen readers
+            const back = guest.getByRole("link", { name: "Back to the menu" });
+            const style = (what: "color" | "backgroundColor" | "outlineColor", of = back) => () => of.evaluate((e, key) => getComputedStyle(e)[key], what);
+            await expect.poll(style("backgroundColor"), `${palette}, button`).toBe(color);
+            await expect.poll(style("color", guest.getByText("AGAFARI MENU")), `${palette}, label`).toBe(color);
+            await expect.poll(style("outlineColor", heading), `${palette}, no box around the heading`).toBe("rgba(0, 0, 0, 0)");
+            await expectAccessible(guest, `${palette}, dish not found`);
+            await back.hover();
+            await expect.poll(style("backgroundColor"), `${palette}, button hovered`).toBe(hovered);
+            await guest.mouse.move(0, 0);
+            if (palette !== "classic") { // Classic's own focus style is D-41-13
+                await back.focus();
+                await guest.keyboard.press("Shift+Tab");
+                await guest.keyboard.press("Tab");
+                await expect(back).toBeFocused();
+                await expect.poll(style("outlineColor"), `${palette}, button focused`).toBe("rgb(17, 24, 39)");
+            }
+        }
+        await guest.context().close();
+    });
+
     test("Amharic, keyboard focus, search, filters and the guest's list work in a preset", async ({ browser, request }) => {
         await publish(request, "honey");
         for (const width of [320, 375]) {

@@ -7,7 +7,7 @@
 [data-menu-palette] .mp-info :is(.text-gray-400, .text-gray-500) { color: #4b5563; }
 [data-menu-palette] .mp-bar { background-color: var(--mp-page); border-color: var(--mp-card-border); }
 [data-menu-palette] .mp-brand { background-color: var(--mp-brand); }
-[data-menu-palette] button.mp-brand:hover { background-color: var(--mp-brand-hover); }
+[data-menu-palette] :is(a, button).mp-brand:hover { background-color: var(--mp-brand-hover); }
 [data-menu-palette] .mp-brand-text { color: var(--mp-brand); }
 [data-menu-palette] a.mp-brand-text:hover { color: var(--mp-brand-hover); }
 [data-menu-palette] .mp-selected { background-color: var(--mp-selected); border-color: var(--mp-selected-border); }
@@ -18,8 +18,9 @@
 [data-menu-palette] .mp-offer:hover { background-color: var(--mp-specials); }
 [data-menu-palette] .mp-text, [data-menu-palette] .mp-dish .text-gray-500 { color: #4b5563; }
 [data-menu-palette] .mp-chip { background-color: #fff; box-shadow: 0 0 0 1px var(--mp-card-border); }
-/* One dark outline with a white gap; Classic keeps its own focus style (D-41-13 is separate) */
-[data-menu-palette] :is(a, button, input, ul, [tabindex]):focus-visible { outline: 2px solid #111827; outline-offset: 2px; --tw-ring-color: #fff; }
+/* One dark outline with a white gap; Classic keeps its own focus style (D-41-13 is separate). Only for what Tab reaches:
+   a heading focused for screen readers has none (AGF-S2-45). */
+[data-menu-palette] :is(a, button, input, ul, [tabindex="0"]):focus-visible { outline: 2px solid #111827; outline-offset: 2px; --tw-ring-color: #fff; }
 /* While the owner chooses colors, the preview's switched-off add buttons show their color */
 [data-choosing-colors] .mp-add { background-color: var(--mp-brand, #059669); }
 [data-choosing-colors] .mp-add-list { background-color: var(--mp-brand, #047857); }
