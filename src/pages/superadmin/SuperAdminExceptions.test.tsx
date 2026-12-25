@@ -46,7 +46,7 @@ describe("Super Admin exceptions list", () => {
         renderList();
         const table = await screen.findByRole("table", { name: "Exceptions" });
         expect(exceptions).toHaveBeenCalledWith("UNRESOLVED", 0, 20);
-        expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Exception", "Restaurant", "Amount", "Status", "Due", "Claimed by", "Details"]);
+        expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Exception", "Restaurant", "Amount", "Status", "Due", "Claimed by", "Actions"]);
         const [, r1, r2, r3] = within(table).getAllByRole("row");
         expect(r1.textContent).toContain("Payment not matched to a restaurant");
         expect(r1.textContent).toContain("No restaurant");
@@ -65,7 +65,9 @@ describe("Super Admin exceptions list", () => {
     it("shows the summary with each count kept apart", async () => {
         renderList();
         const summary = await screen.findByRole("list", { name: "Exception counts" });
-        expect(within(summary).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Unresolved 3", "Open 1", "Escalated 1", "Automatic handling 1", "Overdue 1"]);
+        expect(within(summary).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Open 1", "Escalated 1", "Automatic handling 1", "Overdue 1"]);
+        expect(screen.getByRole("heading", { name: "Unresolved: 3" })).toBeTruthy();
+        expect(screen.getByText("1 exception is overdue.")).toBeTruthy();
     });
 
     it("filters by state and pages", async () => {
@@ -74,9 +76,9 @@ describe("Super Admin exceptions list", () => {
         await screen.findByRole("table", { name: "Exceptions" });
         fireEvent.change(screen.getByLabelText("Show"), { target: { value: "ALL" } });
         await waitFor(() => expect(exceptions).toHaveBeenLastCalledWith("ALL", 0, 20));
-        expect(screen.getByText("Page 1 of 3")).toBeTruthy();
-        expect((screen.getByRole("button", { name: "Previous page" }) as HTMLButtonElement).disabled).toBe(true);
-        fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+        expect(await screen.findByText("1–20 of 45")).toBeTruthy();
+        expect((screen.getByRole("button", { name: "Previous" }) as HTMLButtonElement).disabled).toBe(true);
+        fireEvent.click(screen.getByRole("button", { name: "Next" }));
         await waitFor(() => expect(exceptions).toHaveBeenLastCalledWith("ALL", 1, 20));
     });
 
@@ -86,11 +88,24 @@ describe("Super Admin exceptions list", () => {
         renderList();
         expect(await screen.findByText("No exceptions to review.")).toBeTruthy();
         expect(screen.queryByRole("table")).toBeNull();
+        expect(screen.queryByText(/overdue\./)).toBeNull();
     });
 
     it("reports a failed load", async () => {
         exceptions.mockRejectedValue({ response: { status: 500 } });
         renderList();
         expect((await screen.findByRole("alert")).textContent).toContain("Couldn't load the exceptions.");
+        exceptions.mockResolvedValue(page([item()]));
+        fireEvent.click(screen.getByRole("button", { name: /Try again/ }));
+        expect(await screen.findByRole("table", { name: "Exceptions" })).toBeTruthy();
+    });
+
+    it("shows no figures when the counts can't be loaded, and lets you try again (AGF-S2-53)", async () => {
+        exceptionSummary.mockRejectedValueOnce(new Error("down"));
+        renderList();
+        expect((await screen.findByRole("alert")).textContent).toContain("Couldn't load the counts.");
+        expect(screen.queryByRole("list", { name: "Exception counts" })).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: /Try again/ }));
+        expect(await screen.findByRole("list", { name: "Exception counts" })).toBeTruthy();
     });
 });

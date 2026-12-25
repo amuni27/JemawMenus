@@ -1,5 +1,7 @@
 // AGF EX-F (register §91): wording for billing exceptions in the Super Admin console.
 
+import type { Tone } from './AdminParts';
+
 const CODES: Record<string, string> = {
   UNATTRIBUTED_PAYMENT: 'Payment not matched to a restaurant',
   PAYMENT_OUTCOME_PENDING_REVIEW: 'Payment outcome unresolved',
@@ -15,6 +17,8 @@ export function codeLabel(code: string): string {
 export const STATUS_LABELS: Record<string, string> = {
   OPEN: 'Open', IN_REVIEW: 'In review', ESCALATED: 'Escalated', AUTO_HANDLING: 'Automatic handling', RESOLVED: 'Resolved',
 };
+const STATUS_TONES: Record<string, Tone> = { OPEN: 'warn', IN_REVIEW: 'info', ESCALATED: 'bad', AUTO_HANDLING: 'info', RESOLVED: 'good' };
+export const statusTone = (s: string): Tone => STATUS_TONES[s] ?? 'none';
 export const statusLabel = (s: string) => STATUS_LABELS[s] ?? s;
 
 export const RESOLUTION_LABELS: Record<string, string> = {
@@ -31,12 +35,10 @@ export const actionLabel = (a: string) => ACTIONS[a] ?? a;
 export const NO_RESTAURANT = 'No restaurant';
 
 export function money(minor: number | null | undefined, currency: string | null | undefined): string {
-  if (minor == null || !currency) return '—';
+  if (minor == null || !currency) return '–';
   try {
     return new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(minor / 100);
   } catch {
     return `${(minor / 100).toFixed(2)} ${currency}`;
   }
 }
-
-export const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString() : '—');

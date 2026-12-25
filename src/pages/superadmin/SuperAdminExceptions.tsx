@@ -1,102 +1,71 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { TriangleAlert } from 'lucide-react';
 import { adminApi, type BillingExceptionPage, type BillingExceptionSummary, type ExceptionState } from '../../api/adminApi';
 import { errorMessage } from '../../utils/errorMessage';
-import { SECONDARY } from './consoleButtons';
-import { codeLabel, money, NO_RESTAURANT, statusLabel, when } from './exceptionText';
+import { dateTime } from './adminFormat';
+import { AdminTable, Card, Empty, Failed, Field, PageHead, Pager, Pill, Waiting } from './AdminParts';
+import { codeLabel, money, NO_RESTAURANT, statusLabel, statusTone } from './exceptionText';
+import { PAGE_SIZE, useAdminList, type Loader } from './useAdminList';
 
 // AGF EX-F (register §91): billing exceptions that need a person. Unresolved by default, nearest deadline first; an exception
 // without a restaurant (a platform exception) says so. The counts are kept apart (F-2). Nothing here moves money.
 
-const SIZE = 20;
-
 export default function SuperAdminExceptions() {
   const [state, setState] = useState<ExceptionState>('UNRESOLVED');
-  const [page, setPage] = useState(0);
-  const [data, setData] = useState<BillingExceptionPage | null>(null);
-  const [summary, setSummary] = useState<BillingExceptionSummary | null>(null);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    let alive = true;
-    adminApi.exceptions(state, page, SIZE).then((res) => { if (alive) { setData(res.data); setError(''); } },
-      (err) => alive && setError(errorMessage(err, "Couldn't load the exceptions.")));
-    adminApi.exceptionSummary().then((res) => alive && setSummary(res.data), () => alive && setSummary(null));
-    return () => { alive = false; };
-  }, [state, page]);
-
-  const pages = data ? Math.max(1, Math.ceil(data.total / SIZE)) : 1;
+  const [summary, setSummary] = useState<BillingExceptionSummary | 'failed' | null>(null);
+  const count = useCallback(() => adminApi.exceptionSummary().then((res) => setSummary(res.data), () => setSummary('failed')), []);
+  useEffect(() => { void count(); }, [count, state]);
+  const n = summary && summary !== 'failed' ? summary : null;
 
   return (
-    <section className="space-y-4 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-      <div>
-        <h1 className="text-xl font-bold text-gray-900">Exceptions</h1>
-        <p className="mt-1 text-sm text-gray-600">Payments and checkouts that need a person. Resolving records what happened; nothing here moves money.</p>
-      </div>
+    <div className="sa-stack">
+      <PageHead title="Exceptions" lead="Payments and checkouts that need a person. Resolving records what happened; nothing here moves money." />
+      {n && n.overdue > 0 && <p className="sa-note"><TriangleAlert aria-hidden="true" /><span><b>{n.overdue === 1 ? '1 exception is overdue.' : `${n.overdue} exceptions are overdue.`}</b>{state === 'UNRESOLVED' && ' The nearest deadline is first in the list.'}</span></p>}
 
-      {summary && (
-        <ul aria-label="Exception counts" className="flex flex-wrap gap-2 text-sm">
-          {([['Unresolved', summary.unresolved], ['Open', summary.open], ['Escalated', summary.escalated], ['Automatic handling', summary.autoHandling],
-            ['Overdue', summary.overdue]] as const).map(([label, n]) => (
-            <li key={label} className="rounded-lg bg-gray-100 px-3 py-1 text-gray-900">{label} <span className="font-semibold">{n}</span></li>
-          ))}
-        </ul>
-      )}
-
-      <div className="flex items-center gap-2 text-sm">
-        <label htmlFor="exception-state" className="font-medium text-gray-900">Show</label>
-        <select id="exception-state" value={state} onChange={(e) => { setState(e.target.value as ExceptionState); setPage(0); }}
-                className="rounded-lg border border-gray-300 px-2 py-1.5">
-          <option value="UNRESOLVED">Unresolved</option>
-          <option value="RESOLVED">Resolved</option>
-          <option value="ALL">All</option>
-        </select>
-      </div>
-
-      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-      {!error && !data && <p className="text-sm text-gray-500">Loading…</p>}
-      {data && data.items.length === 0 && (
-        <p className="text-sm text-gray-700">{state === 'UNRESOLVED' ? 'No exceptions to review.' : 'No exceptions.'}</p>
-      )}
-      {data && data.items.length > 0 && (
-        <div role="region" aria-label="Exceptions (scrolls sideways)" tabIndex={0}
-             className="overflow-x-auto rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-900">
-          <table aria-label="Exceptions" className="min-w-full text-left text-sm">
-            <thead>
-              <tr className="border-b text-gray-600">
-                {['Exception', 'Restaurant', 'Amount', 'Status', 'Due', 'Claimed by'].map((h) => <th key={h} scope="col" className="py-2 pr-4 font-semibold">{h}</th>)}
-                <th scope="col" className="py-2 pr-4 font-semibold"><span className="sr-only">Details</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.items.map((e) => (
-                <tr key={e.id} className="border-b last:border-0 align-top">
-                  <td className="py-2 pr-4">{codeLabel(e.code)}</td>
-                  <td className="py-2 pr-4">{e.businessId ? (e.businessName ?? e.businessId) : <span className="font-medium text-gray-900">{NO_RESTAURANT}</span>}</td>
-                  <td className="py-2 pr-4 whitespace-nowrap">{money(e.amountMinor, e.currency)}</td>
-                  <td className="py-2 pr-4 whitespace-nowrap">{statusLabel(e.status)}</td>
-                  <td className="py-2 pr-4 whitespace-nowrap">
-                    {when(e.dueAt)}
-                    {e.overdue && <span className="ml-2 rounded bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-900">Overdue</span>}
-                  </td>
-                  <td className="py-2 pr-4">{e.claimedBy ?? '—'}</td>
-                  <td className="py-2 pr-4">
-                    <Link to={`/super-admin/exceptions/${encodeURIComponent(e.id)}`} aria-label={`Open exception: ${codeLabel(e.code)}`}
-                          className="font-medium text-gray-900 underline">Open</Link>
-                  </td>
-                </tr>
+      <Card title={n ? `Unresolved: ${n.unresolved}` : 'Unresolved'}>
+        {summary === 'failed' ? <Failed text="Couldn't load the counts." onRetry={() => { setSummary(null); void count(); }} /> : !n ? <Waiting /> : (
+          <>
+            <ul aria-label="Exception counts" className="sa-tiles">
+              {([['Open', n.open, 'warn'], ['Escalated', n.escalated, 'bad'], ['Automatic handling', n.autoHandling, 'info'], ['Overdue', n.overdue, 'bad']] as const).map(([label, value, tone]) => (
+                <li key={label}><Pill tone={tone}>{label}</Pill> <b>{value}</b></li>
               ))}
-            </tbody>
-          </table>
+            </ul>
+            <p className="sa-xs sa-gap">Open, escalated and automatic handling add up to the unresolved total. Open includes those in review. Overdue ones are also counted there.</p>
+          </>
+        )}
+      </Card>
+
+      <section className="sa-card" aria-label="List of exceptions">
+        <div className="sa-filters">
+          <Field label="Show">{(c) => (
+            <select {...c} value={state} onChange={(e) => setState(e.target.value as ExceptionState)}>
+              <option value="UNRESOLVED">Unresolved</option>
+              <option value="RESOLVED">Resolved</option>
+              <option value="ALL">All</option>
+            </select>
+          )}</Field>
         </div>
-      )}
-      {data && data.total > SIZE && (
-        <div className="flex items-center gap-3 text-sm">
-          <button type="button" className={SECONDARY} aria-label="Previous page" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>Previous</button>
-          <span>Page {page + 1} of {pages}</span>
-          <button type="button" className={SECONDARY} aria-label="Next page" disabled={page + 1 >= pages} onClick={() => setPage((p) => p + 1)}>Next</button>
-        </div>
-      )}
-    </section>
+        <Rows key={state} state={state} />
+      </section>
+    </div>
+  );
+}
+
+const load = (state: ExceptionState): Loader<BillingExceptionPage> => (page) => adminApi.exceptions(state, page, PAGE_SIZE);
+
+function Rows({ state }: { state: ExceptionState }) {
+  const { data, error, page, go, retry } = useAdminList(load(state));
+  if (error) return <Failed text={errorMessage(error, "Couldn't load the exceptions.")} onRetry={retry} />;
+  if (!data) return <Waiting />;
+  if (data.items.length === 0) return <Empty>{state === 'UNRESOLVED' ? 'No exceptions to review.' : 'No exceptions.'}</Empty>;
+  return (
+    <>
+      <AdminTable label="Exceptions" look="wide" cols={['Exception', 'Restaurant', 'Amount', 'Status', 'Due', 'Claimed by', '']} rows={data.items.map((e) => ({ id: e.id, cells: [
+        codeLabel(e.code), e.businessId ? (e.businessName ?? e.businessId) : <b>{NO_RESTAURANT}</b>, <span className="sa-money">{money(e.amountMinor, e.currency)}</span>, <Pill tone={statusTone(e.status)}>{statusLabel(e.status)}</Pill>,
+        <>{dateTime(e.dueAt) || '–'} {e.overdue && <Pill tone="bad">Overdue</Pill>}</>, e.claimedBy ?? '–',
+        <Link className="sa-btn" to={`/super-admin/exceptions/${encodeURIComponent(e.id)}`} aria-label={`Open exception: ${codeLabel(e.code)}`}>Open</Link>] }))} />
+      <Pager page={page} size={PAGE_SIZE} total={data.total} onGo={go} />
+    </>
   );
 }

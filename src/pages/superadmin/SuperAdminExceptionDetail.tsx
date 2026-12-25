@@ -3,15 +3,16 @@ import { Link, useParams } from 'react-router-dom';
 import { adminApi, type BillingExceptionHistoryItem, type BillingExceptionObligations, type BillingExceptionView } from '../../api/adminApi';
 import ResolutionEvidenceFields from './ResolutionEvidenceFields';
 import { EMPTY_EVIDENCE, evidencePayload, evidenceProblem, hasObligations, type EvidenceState } from './resolutionEvidence';
-import Modal from '../../components/ui/Modal';
-import ModalHeader from '../../components/ui/ModalHeader';
 import { errorMessage, isNotFound } from '../../utils/errorMessage';
-import { PRIMARY, SECONDARY } from './consoleButtons';
-import { actionLabel, codeLabel, money, NO_RESTAURANT, RESOLUTION_LABELS, statusLabel, when } from './exceptionText';
+import AdminDialog from './AdminDialog';
+import { dateTime } from './adminFormat';
+import { Card, Done, Failed, Field, Pill, Problem, Waiting } from './AdminParts';
+import { actionLabel, codeLabel, money, NO_RESTAURANT, RESOLUTION_LABELS, statusLabel, statusTone } from './exceptionText';
 
 // AGF EX-F (register §91, PO F-3): one billing exception, its facts and history, and the existing audited actions. Each
 // action sends the row version back; the backend decides. The escalation target is typed by the Super Admin, never
 // prefilled or assigned automatically (G3-A). Nothing here charges, refunds or activates anything.
+// AGF-S2-53: status, amount, deadline and restaurant with the actions come first, then the history and the other facts.
 
 type Dialog = 'note' | 'escalate' | 'resolve' | 'replay' | null;
 
@@ -23,20 +24,12 @@ const CAN = {
   replay: ['OPEN', 'IN_REVIEW', 'ESCALATED'],
 };
 
-function Fact({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="grid grid-cols-1 gap-1 py-1.5 sm:grid-cols-3">
-      <dt className="font-medium text-gray-700">{label}</dt>
-      <dd className="break-words text-gray-900 sm:col-span-2">{children}</dd>
-    </div>
-  );
-}
-
 export default function SuperAdminExceptionDetail() {
   const { id = '' } = useParams();
   const [view, setView] = useState<BillingExceptionView | null>(null);
   const [history, setHistory] = useState<BillingExceptionHistoryItem[]>([]);
   const [loadError, setLoadError] = useState('');
+  const [missing, setMissing] = useState(false);
   const [actionError, setActionError] = useState('');
   const [notice, setNotice] = useState('');
   const [dialog, setDialog] = useState<Dialog>(null);
@@ -49,16 +42,15 @@ export default function SuperAdminExceptionDetail() {
   const [obligations, setObligations] = useState<BillingExceptionObligations | null>(null); // AGF D-4
   const [evidence, setEvidence] = useState<EvidenceState>(EMPTY_EVIDENCE);
 
-  const load = useCallback(async () => {
-    try {
-      const [v, h] = await Promise.all([adminApi.exception(id), adminApi.exceptionHistory(id)]);
-      setView(v.data);
-      setHistory(h.data);
-      setLoadError('');
-    } catch (err) {
-      setLoadError(isNotFound(err) ? "This exception wasn't found." : errorMessage(err, "Couldn't load the exception."));
-    }
-  }, [id]);
+  const load = useCallback(() => Promise.all([adminApi.exception(id), adminApi.exceptionHistory(id)]).then(([v, h]) => {
+    setView(v.data);
+    setHistory(h.data);
+    setLoadError('');
+    setMissing(false);
+  }, (err: unknown) => {
+    setMissing(isNotFound(err));
+    setLoadError(isNotFound(err) ? "This exception wasn't found." : errorMessage(err, "Couldn't load the exception."));
+  }), [id]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -93,15 +85,16 @@ export default function SuperAdminExceptionDetail() {
     }
   };
 
+  const back = <Link to="/super-admin/exceptions" className="sa-link">Back to exceptions</Link>;
   if (loadError) {
     return (
-      <section className="space-y-3 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-        <p role="alert" className="text-sm text-red-700">{loadError}</p>
-        <Link to="/super-admin/exceptions" className="text-sm font-medium text-gray-900 underline">Back to exceptions</Link>
-      </section>
+      <div className="sa-stack">
+        <div>{back}</div>
+        <section className="sa-card">{missing ? <Problem>{loadError}</Problem> : <Failed text={loadError} onRetry={() => { setLoadError(''); void load(); }} />}</section>
+      </div>
     );
   }
-  if (!view) return <p className="text-sm text-gray-500">Loading…</p>;
+  if (!view) return <Waiting />;
 
   const v = view;
   const allowed = (k: keyof typeof CAN) => CAN[k].includes(v.status) && (k !== 'replay' || !!v.providerEventId);
@@ -127,133 +120,89 @@ export default function SuperAdminExceptionDetail() {
   const replay = () => void run(() => adminApi.replayException(v.id, v.rowVersion),
     (res) => setNotice(`Replay result: ${(res as { data: { eventResult: string } }).data.eventResult}`));
 
-  const field = 'mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm';
+  const code = (text: string) => <code>{text}</code>;
+  const facts: [string, ReactNode][] = [
+    ['Paid at', dateTime(v.paidAt) || '–'],
+    ['Opened', dateTime(v.createdAt)],
+    ['Claimed', dateTime(v.claimedAt) || 'Not claimed'],
+    ...(v.escalatedAt ? [['Escalated', `${dateTime(v.escalatedAt)}: ${v.escalationReason}${v.escalatedTo ? ` (to ${v.escalatedTo})` : ''}`] as [string, ReactNode]] : []),
+    ...(v.resolution ? [['Resolution', `${RESOLUTION_LABELS[v.resolution] ?? v.resolution}${v.resolutionNote ? `: ${v.resolutionNote}` : ''}`] as [string, ReactNode]] : []),
+    ...([['Provider event', v.providerEventId], ['Failed job', v.sourceJobId], ['Payment', v.paymentId], ['Checkout', v.checkoutId], ['Refund request', v.refundRequestId]] as const)
+      .flatMap(([label, value]): [string, ReactNode][] => (value ? [[label, code(value)]] : [])),
+  ];
+  const button = (text: string, onClick: () => void, primary = false) => <button type="button" className={primary ? 'sa-btn sa-primary' : 'sa-btn'} disabled={busy} onClick={onClick}>{text}</button>;
+  const shared = { busy, onClose: () => setDialog(null) };
+  const problem = formError && <p role="alert" className="sa-err">{formError}</p>;
 
   return (
-    <div className="space-y-4">
-      <Link to="/super-admin/exceptions" className="text-sm font-medium text-gray-900 underline">Back to exceptions</Link>
-      <section className="space-y-4 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-        <h1 className="text-xl font-bold text-gray-900">{codeLabel(v.code)}</h1>
-        {actionError && <p role="alert" className="text-sm text-red-700">{actionError}</p>}
-        {notice && <p role="status" className="text-sm text-emerald-800">{notice}</p>}
+    <div className="sa-stack">
+      <div className="sa-head"><div>{back}<h1>{codeLabel(v.code)}</h1></div></div>
+      {actionError && <Problem>{actionError}</Problem>}
+      {notice && <Done>{notice}</Done>}
 
-        <section aria-labelledby="exception-facts">
-          <h2 id="exception-facts" className="text-base font-semibold text-gray-900">Facts</h2>
-          <dl className="mt-2 divide-y divide-gray-100 text-sm">
-            <Fact label="Status">{statusLabel(v.status)}</Fact>
-            <Fact label="Restaurant">{v.businessId ?? NO_RESTAURANT}</Fact>
-            <Fact label="Amount">{money(v.amountMinor, v.currency)}</Fact>
-            <Fact label="Paid at">{when(v.paidAt)}</Fact>
-            <Fact label="Opened">{when(v.createdAt)}</Fact>
-            <Fact label="Due">
-              {when(v.dueAt)}
-              {v.overdue && <span className="ml-2 rounded bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-900">Overdue</span>}
-            </Fact>
-            {v.claimedAt && <Fact label="Claimed">{when(v.claimedAt)}</Fact>}
-            {v.escalatedAt && <Fact label="Escalated">{when(v.escalatedAt)}: {v.escalationReason}{v.escalatedTo ? ` (to ${v.escalatedTo})` : ''}</Fact>}
-            {v.resolution && <Fact label="Resolution">{RESOLUTION_LABELS[v.resolution] ?? v.resolution}{v.resolutionNote ? `: ${v.resolutionNote}` : ''}</Fact>}
-            {v.providerEventId && <Fact label="Provider event"><span className="font-mono text-xs">{v.providerEventId}</span></Fact>}
-            {v.sourceJobId && <Fact label="Failed job"><span className="font-mono text-xs">{v.sourceJobId}</span></Fact>}
-            {v.paymentId && <Fact label="Payment"><span className="font-mono text-xs">{v.paymentId}</span></Fact>}
-            {v.checkoutId && <Fact label="Checkout"><span className="font-mono text-xs">{v.checkoutId}</span></Fact>}
-            {v.refundRequestId && <Fact label="Refund request"><span className="font-mono text-xs">{v.refundRequestId}</span></Fact>}
-          </dl>
-        </section>
-
+      <section className="sa-card" aria-label="Summary">
+        <dl className="sa-key-facts">
+          <div><dt>Status</dt><dd><Pill tone={statusTone(v.status)}>{statusLabel(v.status)}</Pill></dd></div>
+          <div><dt>Amount</dt><dd>{money(v.amountMinor, v.currency)}</dd></div>
+          <div><dt>Due</dt><dd>{dateTime(v.dueAt) || '–'} {v.overdue && <Pill tone="bad">Overdue</Pill>}</dd></div>
+          <div><dt>Restaurant</dt><dd>{v.businessId ?? NO_RESTAURANT}</dd></div>
+        </dl>
         {anyAction && (
-          <section aria-labelledby="exception-actions">
-            <h2 id="exception-actions" className="text-base font-semibold text-gray-900">Actions</h2>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {allowed('claim') && <button type="button" className={PRIMARY} disabled={busy} onClick={() => void run(() => adminApi.claimException(v.id, v.rowVersion))}>Claim</button>}
-              {allowed('note') && <button type="button" className={SECONDARY} disabled={busy} onClick={() => open('note')}>Add note</button>}
-              {allowed('escalate') && <button type="button" className={SECONDARY} disabled={busy} onClick={() => open('escalate')}>Escalate</button>}
-              {allowed('resolve') && <button type="button" className={SECONDARY} disabled={busy} onClick={() => open('resolve')}>Resolve</button>}
-              {allowed('replay') && <button type="button" className={SECONDARY} disabled={busy} onClick={() => open('replay')}>Replay</button>}
-            </div>
+          <section aria-label="Actions" className="sa-do-row sa-gap2">
+            {allowed('claim') && button('Claim', () => void run(() => adminApi.claimException(v.id, v.rowVersion)), true)}
+            {allowed('note') && button('Add note', () => open('note'))}
+            {allowed('escalate') && button('Escalate', () => open('escalate'))}
+            {allowed('resolve') && button('Resolve', () => open('resolve'))}
+            {allowed('replay') && button('Replay', () => open('replay'))}
           </section>
         )}
-
-        <section aria-labelledby="exception-history">
-          <h2 id="exception-history" className="text-base font-semibold text-gray-900">History</h2>
-          {history.length === 0 ? <p className="mt-2 text-sm text-gray-600">No history yet.</p> : (
-            <ol className="mt-2 space-y-2 text-sm">
-              {history.map((h) => (
-                <li key={h.id} className="rounded-lg border border-gray-100 p-2">
-                  <p className="font-medium text-gray-900">{actionLabel(h.action)} <span className="font-normal text-gray-600">· {when(h.occurredAt)} · {h.actorLabel}</span></p>
-                  {h.detail && <p className="mt-1 break-words text-gray-800">{h.detail}</p>}
-                </li>
-              ))}
-            </ol>
-          )}
-        </section>
       </section>
 
-      <Modal open={dialog === 'note'} onClose={() => !busy && setDialog(null)} className="max-w-md">
-        <div role="dialog" aria-modal="true" aria-label="Add a note">
-          <ModalHeader title="Add a note" onClose={() => !busy && setDialog(null)} />
-          <label htmlFor="exception-note" className="block text-sm font-medium text-gray-900">Note</label>
-          <textarea id="exception-note" rows={3} value={note} onChange={(e) => setNote(e.target.value)} className={field} maxLength={400} />
-          {formError && <p role="alert" className="mt-2 text-sm text-red-700">{formError}</p>}
-          <div className="mt-6 flex justify-end gap-2">
-            <button type="button" className={SECONDARY} onClick={() => setDialog(null)} disabled={busy}>Cancel</button>
-            <button type="button" className={PRIMARY} onClick={saveNote} disabled={busy}>Save note</button>
-          </div>
-        </div>
-      </Modal>
+      <div className="sa-split">
+        <Card title="History">
+          {history.length === 0 ? <p className="sa-quiet">No history yet.</p> : (
+            <ol className="sa-time">
+              {history.map((h) => <li key={h.id}><b>{actionLabel(h.action)}</b><span>{dateTime(h.occurredAt)} · {h.actorLabel}</span>{h.detail && <p>{h.detail}</p>}</li>)}
+            </ol>
+          )}
+        </Card>
+        <Card title="Facts"><dl className="sa-facts sa-gap">{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></Card>
+      </div>
 
-      <Modal open={dialog === 'escalate'} onClose={() => !busy && setDialog(null)} className="max-w-md">
-        <div role="dialog" aria-modal="true" aria-label="Escalate this exception">
-          <ModalHeader title="Escalate this exception" onClose={() => !busy && setDialog(null)} />
-          <label htmlFor="exception-reason" className="block text-sm font-medium text-gray-900">Reason</label>
-          <textarea id="exception-reason" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} className={field} maxLength={400} />
-          <label htmlFor="exception-target" className="mt-3 block text-sm font-medium text-gray-900">Escalate to (optional)</label>
-          <input id="exception-target" value={target} onChange={(e) => setTarget(e.target.value)} className={field} maxLength={255} autoComplete="off"
-                 aria-describedby="exception-target-help" />
-          <p id="exception-target-help" className="mt-1 text-xs text-gray-600">Name the person or role. Nothing is assigned automatically.</p>
-          {formError && <p role="alert" className="mt-2 text-sm text-red-700">{formError}</p>}
-          <div className="mt-6 flex justify-end gap-2">
-            <button type="button" className={SECONDARY} onClick={() => setDialog(null)} disabled={busy}>Cancel</button>
-            <button type="button" className={PRIMARY} onClick={escalate} disabled={busy}>Escalate</button>
-          </div>
-        </div>
-      </Modal>
-
-      <Modal open={dialog === 'resolve'} onClose={() => !busy && setDialog(null)} className="max-w-md">
-        <div role="dialog" aria-modal="true" aria-label="Resolve this exception">
-          <ModalHeader title="Resolve this exception" onClose={() => !busy && setDialog(null)} />
-          <p className="text-sm text-gray-800">Resolving records what happened. It doesn't move money.</p>
-          <fieldset className="mt-3">
-            <legend className="text-sm font-medium text-gray-900">Outcome</legend>
-            {(['FUNDS_HANDLED_EXTERNALLY', 'NO_ACTION_REQUIRED'] as const).map((r) => (
-              <label key={r} className="mt-1 flex items-center gap-2 text-sm">
-                <input type="radio" name="exception-resolution" value={r} checked={resolution === r} onChange={() => setResolution(r)} />
-                {RESOLUTION_LABELS[r]}
-              </label>
+      {dialog === 'note' && (
+        <AdminDialog {...shared} title="Add a note" action="Save note" busyText="Saving…" onConfirm={saveNote}>
+          <Field label="Note">{(c) => <textarea {...c} rows={3} value={note} onChange={(e) => setNote(e.target.value)} maxLength={400} />}</Field>
+          {problem}
+        </AdminDialog>
+      )}
+      {dialog === 'escalate' && (
+        <AdminDialog {...shared} title="Escalate this exception" action="Escalate" busyText="Escalating…" onConfirm={escalate}>
+          <Field label="Reason">{(c) => <textarea {...c} rows={3} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={400} />}</Field>
+          <Field label="Escalate to (optional)" help="Name the person or role. Nothing is assigned automatically.">{(c) => <input {...c} value={target} onChange={(e) => setTarget(e.target.value)} maxLength={255} autoComplete="off" />}</Field>
+          {problem}
+        </AdminDialog>
+      )}
+      {dialog === 'resolve' && (
+        <AdminDialog {...shared} title="Resolve this exception" action="Resolve" busyText="Resolving…" disabled={!!obligations?.refundInProgress} onConfirm={resolve}>
+          <p>Resolving records what happened. It doesn't move money.</p>
+          <fieldset>
+            <legend>Outcome</legend>
+            {(['FUNDS_HANDLED_EXTERNALLY', 'NO_ACTION_REQUIRED'] as const).map((k) => (
+              <label key={k} className="sa-pick"><input type="radio" name="exception-resolution" checked={resolution === k} onChange={() => setResolution(k)} />{RESOLUTION_LABELS[k]}</label>
             ))}
           </fieldset>
-          <label htmlFor="exception-resolution-note" className="mt-3 block text-sm font-medium text-gray-900">Note</label>
-          <textarea id="exception-resolution-note" rows={3} value={note} onChange={(e) => setNote(e.target.value)} className={field} maxLength={400} />
+          <Field label="Note">{(c) => <textarea {...c} rows={3} value={note} onChange={(e) => setNote(e.target.value)} maxLength={400} />}</Field>
           {obligations && hasObligations(obligations) && (
             <ResolutionEvidenceFields o={obligations} resolution={resolution} e={evidence} set={(k, val) => setEvidence((s) => ({ ...s, [k]: val }))} />
           )}
-          {formError && <p role="alert" className="mt-2 text-sm text-red-700">{formError}</p>}
-          <div className="mt-6 flex justify-end gap-2">
-            <button type="button" className={SECONDARY} onClick={() => setDialog(null)} disabled={busy}>Cancel</button>
-            <button type="button" className={PRIMARY} onClick={resolve} disabled={busy || !!obligations?.refundInProgress}>Resolve</button>
-          </div>
-        </div>
-      </Modal>
-
-      <Modal open={dialog === 'replay'} onClose={() => !busy && setDialog(null)} className="max-w-md">
-        <div role="dialog" aria-modal="true" aria-label="Replay the payment event?">
-          <ModalHeader title="Replay the payment event?" onClose={() => !busy && setDialog(null)} />
-          <p className="text-sm text-gray-800">Agafari checks the payment with the provider again and applies the result only if the evidence is valid. Nothing is charged or refunded.</p>
-          <div className="mt-6 flex justify-end gap-2">
-            <button type="button" className={SECONDARY} onClick={() => setDialog(null)} disabled={busy}>Cancel</button>
-            <button type="button" className={PRIMARY} onClick={replay} disabled={busy}>Replay</button>
-          </div>
-        </div>
-      </Modal>
+          {problem}
+        </AdminDialog>
+      )}
+      {dialog === 'replay' && (
+        <AdminDialog {...shared} title="Replay the payment event?" action="Replay" busyText="Replaying…" onConfirm={replay}>
+          <p>Agafari checks the payment with the provider again and applies the result only if the evidence is valid. Nothing is charged or refunded.</p>
+        </AdminDialog>
+      )}
     </div>
   );
 }
