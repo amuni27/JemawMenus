@@ -73,6 +73,14 @@ describe("the workflow", () => {
         expect(job).toContain('[ "$RESULT" = "success" ]');
     });
 
+    it("gets Maven before the tests, from the cache or with up to five tries", () => {
+        const job = workflow.split("\n  e2e-group:\n")[1].split(/\n {2}\S/)[0];
+        const at = ["path: ~/.m2/wrapper", "for try in 1 2 3 4 5", "run: npm run e2e"].map((text) => job.indexOf(text));
+        expect(at).not.toContain(-1);
+        expect(at).toEqual([...at].sort((a, b) => a - b));
+        expect(job).toContain("hashFiles('backend/.mvn/wrapper/maven-wrapper.properties')");
+    });
+
     it("cancels an older run only within the same pull request", () => {
         expect(workflow).toContain("group: ci-${{ github.event.pull_request.number || github.run_id }}");
         expect(workflow).toContain("cancel-in-progress: ${{ github.event_name == 'pull_request' }}");

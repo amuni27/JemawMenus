@@ -90,6 +90,24 @@ jobs:
           cache: maven
           cache-dependency-path: backend/pom.xml
 
+      # The backend's Maven wrapper downloads Maven itself and gives up after one failed try, before any test has run.
+      - name: Cache Maven
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/wrapper
+          key: maven-wrapper-${{ runner.os }}-${{ hashFiles('backend/.mvn/wrapper/maven-wrapper.properties') }}
+
+      - name: Get Maven
+        working-directory: backend
+        run: |
+          for try in 1 2 3 4 5; do
+            if sh ./mvnw --version; then exit 0; fi
+            echo "Try $try of 5 failed"
+            if [ "$try" -lt 5 ]; then sleep $((try * 5)); fi
+          done
+          echo "::error::Maven could not be downloaded after 5 tries. No browser test ran."
+          exit 1
+
       - name: Cache Playwright browsers
         uses: actions/cache@v4
         with:
