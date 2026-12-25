@@ -48,6 +48,9 @@ export type AgafariAd = {
   startsAt: string; endsAt?: string; scheduleTimeZone: string; startLocal: string; startOffset: string; endLocal?: string; endOffset?: string;
   status: 'ACTIVE' | 'PAUSED' | 'ARCHIVED'; servedImpressions: number; createdAt: string; updatedAt: string; rowVersion: number;
 };
+// AGF-S2-51: an ad's deliveries: all time, per restaurant-local day (last 30 days, days without any left out) and per restaurant
+export type AdImpressions = { adId: string; total: number; days: { date: string; served: number }[];
+  restaurants: { businessId: string; businessName: string; served: number }[] };
 export type AdInput = {
   title: string; body: string; titleAm?: string; bodyAm?: string; linkUrl: string; timeZone: string; startLocal: string; endLocal?: string;
   startOffset?: string; endOffset?: string; rowVersion?: number;
@@ -176,6 +179,7 @@ export const adminApi = {
   trialIntents: () => adminClient.get<TrialIntentOverview>('/admin/trial-intents'),
   // AGF E4-M7: Agafari ads (no delete: archive)
   ads: () => adminClient.get<AgafariAd[]>('/admin/ads'),
+  adImpressions: (id: string) => adminClient.get<AdImpressions>(`/admin/ads/${id}/impressions`), // AGF-S2-51
   createAd: (input: AdInput) => adminClient.post<AgafariAd>('/admin/ads', input),
   updateAd: (id: string, input: AdInput) => adminClient.put<AgafariAd>(`/admin/ads/${id}`, input),
   pauseAd: (id: string, rowVersion: number) => adminClient.post<AgafariAd>(`/admin/ads/${id}/pause`, { rowVersion }),

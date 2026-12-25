@@ -33,7 +33,7 @@ async function adminPage(browser: Browser, width: number): Promise<Page> {
 }
 
 async function ensureConfigured(page: Page) {
-    await page.getByRole("link", { name: "Monetization" }).click();
+    await page.getByRole("navigation", { name: "Super Admin" }).getByRole("link", { name: "Monetization" }).click();
     const current = page.getByRole("region", { name: "Current configuration" });
     await expect(current).toBeVisible();
     if (!(await current.textContent())?.includes("Not configured")) return;

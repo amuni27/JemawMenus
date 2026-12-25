@@ -33,7 +33,7 @@ test.describe("J18 Super Admin console", () => {
         await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
         await page.getByRole("button", { name: "Open menu" }).click(); // AGF-S2-50: a menu at phone width
         await expect(page.getByText(email).first()).toBeVisible();
-        await page.getByRole("link", { name: "Audit log" }).click();
+        await page.getByRole("navigation", { name: "Super Admin" }).getByRole("link", { name: "Audit log" }).click();
         const table = page.getByRole("table", { name: "Audit log" });
         await expect(table).toContainText("ADMIN_LOGIN_SUCCEEDED");
         // the bootstrap is the oldest event; later journeys (for example J23) can push it past the first page

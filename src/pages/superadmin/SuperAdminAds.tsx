@@ -3,12 +3,14 @@ import { adminApi, type AdInput, type AgafariAd } from '../../api/adminApi';
 import Modal from '../../components/ui/Modal';
 import ModalHeader from '../../components/ui/ModalHeader';
 import { errorMessage } from '../../utils/errorMessage';
+import AdResults from './AdResults';
+import { PageHead } from './AdminParts';
 import { PRIMARY, SECONDARY } from './consoleButtons';
 
 // AGF E4-M7: the Agafari ad inventory (E4-Q5 minimum policy). Schedules are entered as exact date and time in an explicitly
 // chosen time zone and stored as UTC instants (D-M7-1): a time that occurs twice needs an offset, and an edit keeps the
 // stored local time and offset so saving unchanged keeps the exact instant. "Served impressions" count deliveries with a
-// guest menu, not confirmed visibility (C5). Ads are archived, never deleted.
+// guest menu, not confirmed visibility (C5). Ads are archived, never deleted. AGF-S2-51: one ad's results above the list.
 
 const STATUS: Record<AgafariAd['status'], string> = { ACTIVE: 'Active', PAUSED: 'Paused', ARCHIVED: 'Archived' };
 const SERVED_HELP = "Counted when the ad is delivered with a menu; this doesn't confirm the ad was seen on screen.";
@@ -30,6 +32,7 @@ function fieldErrors(err: unknown): Errors {
 
 export default function SuperAdminAds() {
   const [list, setList] = useState<AgafariAd[] | null>(null);
+  const [chosen, setChosen] = useState<string | null>(null); // the ad whose results are shown; at first the active one
   const [form, setForm] = useState<Form | null>(null);
   const [errors, setErrors] = useState<Errors>({});
   const [archiving, setArchiving] = useState<AgafariAd | null>(null);
@@ -118,60 +121,63 @@ export default function SuperAdminAds() {
 
   const offsetChoice = (field: 'startLocal' | 'endLocal') => errors[field]?.match(OFFSETS);
 
+  const shown = list?.find((a) => a.id === chosen) ?? list?.find((a) => a.status === 'ACTIVE') ?? list?.[0];
+
   return (
-    <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h1 className="text-xl font-bold text-gray-900">Agafari ads</h1>
-          <p className="mt-1 text-sm text-gray-600">Shown only on Model 2 restaurants' guest menus, one at a time, when ads are enabled.</p>
-        </div>
+    <div className="sa-stack">
+      <PageHead title="Agafari ads" lead="Shown only on Model 2 restaurants' guest menus, one at a time, when ads are enabled.">
         <button type="button" className={PRIMARY} onClick={() => open(empty())}>New ad</button>
-      </div>
-      {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
-      <p className="mt-3 text-xs text-gray-600">{SERVED_HELP}</p>
-      {list && list.length === 0 && <p className="mt-3 text-sm text-gray-600">No ads yet.</p>}
-      {list && list.length > 0 && (
-        <div role="region" aria-label="Agafari ads (scrolls sideways)" tabIndex={0}
-             className="mt-3 overflow-x-auto rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-900">
-          <table aria-label="Agafari ads" className="min-w-full text-left text-sm">
-            <thead>
-              <tr className="border-b text-gray-600">
-                <th scope="col" className="py-2 pr-4 font-semibold">Ad</th>
-                <th scope="col" className="py-2 pr-4 font-semibold">Status</th>
-                <th scope="col" className="py-2 pr-4 font-semibold">Schedule</th>
-                <th scope="col" className="py-2 pr-4 font-semibold">Served impressions</th>
-                <th scope="col" className="py-2 pr-4 font-semibold"><span className="sr-only">Actions</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              {list.map((a) => (
-                <tr key={a.id} className="border-b align-top last:border-0">
-                  <td className="py-2 pr-4"><p className="font-medium text-gray-900">{a.title}</p><p className="text-gray-600">{a.linkUrl}</p></td>
-                  <td className="py-2 pr-4">{STATUS[a.status]}</td>
-                  <td className="py-2 pr-4 text-gray-700">
-                    <p>Starts {when(a.startLocal, a.startOffset, a.scheduleTimeZone)}</p>
-                    <p>{a.endLocal ? `Ends ${when(a.endLocal, a.endOffset, a.scheduleTimeZone)}` : 'No end'}</p>
-                  </td>
-                  <td className="py-2 pr-4">{a.servedImpressions}</td>
-                  <td className="py-2 pr-4">
-                    {a.status !== 'ARCHIVED' && (
-                      <div className="flex flex-wrap gap-2">
-                        <button type="button" className={SECONDARY} aria-label={`Edit ${a.title}`} onClick={() => open(fromAd(a))} disabled={busy}>Edit</button>
-                        {a.status === 'ACTIVE' ? (
-                          <button type="button" className={SECONDARY} aria-label={`Pause ${a.title}`} onClick={() => act(() => adminApi.pauseAd(a.id, a.rowVersion))} disabled={busy}>Pause</button>
-                        ) : (
-                          <button type="button" className={SECONDARY} aria-label={`Resume ${a.title}`} onClick={() => act(() => adminApi.resumeAd(a.id, a.rowVersion))} disabled={busy}>Resume</button>
-                        )}
-                        <button type="button" className={SECONDARY} aria-label={`Archive ${a.title}`} onClick={() => setArchiving(a)} disabled={busy}>Archive</button>
-                      </div>
-                    )}
-                  </td>
+      </PageHead>
+      {shown && <AdResults key={shown.id} ad={shown} />}
+      <section className="sa-card" aria-label="All ads">
+        <h2>All ads</h2>
+        {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
+        <p className="mt-3 text-xs text-gray-600">{SERVED_HELP}</p>
+        {list && list.length === 0 && <p className="mt-3 text-sm text-gray-600">No ads yet.</p>}
+        {list && list.length > 0 && (
+          <div role="region" aria-label="Agafari ads (scrolls sideways)" tabIndex={0}
+               className="relative mt-3 overflow-x-auto rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-900">
+            <table aria-label="Agafari ads" className="min-w-full text-left text-sm">
+              <thead>
+                <tr className="border-b text-gray-600">
+                  <th scope="col" className="py-2 pr-4 font-semibold">Ad</th>
+                  <th scope="col" className="py-2 pr-4 font-semibold">Status</th>
+                  <th scope="col" className="py-2 pr-4 font-semibold">Schedule</th>
+                  <th scope="col" className="py-2 pr-4 font-semibold">Served impressions</th>
+                  <th scope="col" className="py-2 pr-4 font-semibold"><span className="sr-only">Actions</span></th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+              </thead>
+              <tbody>
+                {list.map((a) => (
+                  <tr key={a.id} className="border-b align-top last:border-0">
+                    <td className="py-2 pr-4"><p className="font-medium text-gray-900">{a.title}</p><p className="text-gray-600">{a.linkUrl}</p></td>
+                    <td className="py-2 pr-4">{STATUS[a.status]}</td>
+                    <td className="py-2 pr-4 text-gray-700">
+                      <p>Starts {when(a.startLocal, a.startOffset, a.scheduleTimeZone)}</p>
+                      <p>{a.endLocal ? `Ends ${when(a.endLocal, a.endOffset, a.scheduleTimeZone)}` : 'No end'}</p>
+                    </td>
+                    <td className="py-2 pr-4">{a.servedImpressions}</td>
+                    <td className="py-2 pr-4">
+                      <div className="flex flex-wrap gap-2">
+                        <button type="button" className={SECONDARY} aria-label={`Results of ${a.title}`} aria-pressed={a.id === shown?.id} onClick={() => setChosen(a.id)}>Results</button>
+                        {a.status !== 'ARCHIVED' && (<>
+                          <button type="button" className={SECONDARY} aria-label={`Edit ${a.title}`} onClick={() => open(fromAd(a))} disabled={busy}>Edit</button>
+                          {a.status === 'ACTIVE' ? (
+                            <button type="button" className={SECONDARY} aria-label={`Pause ${a.title}`} onClick={() => act(() => adminApi.pauseAd(a.id, a.rowVersion))} disabled={busy}>Pause</button>
+                          ) : (
+                            <button type="button" className={SECONDARY} aria-label={`Resume ${a.title}`} onClick={() => act(() => adminApi.resumeAd(a.id, a.rowVersion))} disabled={busy}>Resume</button>
+                          )}
+                          <button type="button" className={SECONDARY} aria-label={`Archive ${a.title}`} onClick={() => setArchiving(a)} disabled={busy}>Archive</button>
+                        </>)}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
 
       <Modal open={form !== null} onClose={() => !busy && setForm(null)} className="max-w-lg">
         <div role="dialog" aria-modal="true" aria-label={form?.id ? 'Edit ad' : 'New ad'}>
@@ -266,6 +272,6 @@ export default function SuperAdminAds() {
           </div>
         </div>
       </Modal>
-    </section>
+    </div>
   );
 }
