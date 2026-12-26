@@ -1,161 +1,98 @@
-import { useEffect, useMemo, useState } from "react";
-import Modal from "../ui/Modal";
-import ModalHeader from "../ui/ModalHeader";
-import Button from "../ui/Button";
-import ScheduleFields from "./ScheduleFields";
-import { useFieldErrors } from "../../utils/fieldErrors";
-import { scheduleChangePayload, scheduleCreatePayload, scheduleDraftOf, scheduleErrors, type ScheduleDraft } from "../../utils/specialSchedule";
-import type { CategoryOption, CategorySpecial, CategorySpecialPayload } from "../../types/special";
+import { Layers } from "lucide-react";
+import { formatPrice } from "../../utils/currency";
+import { many } from "../dashboard/dashboardData";
+import { scheduleChangePayload, scheduleCreatePayload, scheduleDraftOf } from "../../utils/specialSchedule";
+import type { CategoryOption, CategorySpecial, CategorySpecialPayload, DishOption } from "../../types/special";
+import Field from "./Field";
+import SpecialWindow, { type CommonDraft, type WindowProps } from "./SpecialWindow";
+import { byMenu, categoryPrice } from "./specialsData";
 
-// AGF-S2-36 (checkpoint A): create or edit a category special (D-CS-3, -4, -5): a whole-number percentage off every
-// eligible dish of one category, with the same schedule controls as dish specials. The backend re-checks every rule.
+// AGF-S2-36 (checkpoint A): create or edit a category special (D-CS-3, -4, -5): a whole-number percentage off every eligible
+// dish of one category. AGF-S2-61: in the approved design, with the same fields, rules and messages. Render it only while open.
 
-type Props = {
-    open: boolean;
-    onClose: () => void;
+type Props = WindowProps & {
     categories: CategoryOption[];
+    /** To show what the discount means; without them the window works the same */
+    dishes?: DishOption[];
+    /** Dishes with their own special, which wins while it runs */
+    ownSpecials?: string[];
+    currency?: string;
     special?: CategorySpecial;
     onSave: (payload: CategorySpecialPayload) => Promise<void>;
 };
+type Draft = CommonDraft & { categoryId: string; percent: string };
 
-type Draft = { categoryId: string; percent: string; note: string; noteAm: string; schedule: ScheduleDraft };
+const valid = (percent: string) => /^\d+$/.test(percent.trim()) && Number(percent) >= 1 && Number(percent) <= 90;
+const draftOf = (s?: CategorySpecial): Draft => ({
+    categoryId: s?.categoryId ?? "", percent: s?.discountPercent != null ? String(s.discountPercent) : "", note: s?.note ?? "", noteAm: s?.noteAm ?? "", schedule: scheduleDraftOf(s),
+});
 
-const inputClass = "w-full rounded-xl border border-gray-200 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand";
-const PERCENT_MESSAGE = "Use a whole number from 1 to 90.";
+export default function CategorySpecialDialog({ categories, dishes = [], ownSpecials = [], currency, special, onSave, ...frame }: Props) {
+    const was = draftOf(special);
+    const options = special?.categoryName && !categories.some((c) => c.id === special.categoryId)
+        ? [{ id: special.categoryId, name: special.categoryName, menuId: special.menuId, menuName: special.menuName }, ...categories] : categories;
 
-function draftOf(s?: CategorySpecial): Draft {
-    return {
-        categoryId: s?.categoryId ?? "",
-        percent: s?.discountPercent != null ? String(s.discountPercent) : "",
-        note: s?.note ?? "",
-        noteAm: s?.noteAm ?? "",
-        schedule: scheduleDraftOf(s),
-    };
-}
-
-export default function CategorySpecialDialog({ open, onClose, categories, special, onSave }: Props) {
-    const [draft, setDraft] = useState<Draft>(() => draftOf(special));
-    const [errors, setErrors] = useState<Record<string, string>>({});
-    const [saving, setSaving] = useState(false);
-    const serverErrors = useFieldErrors();
-    const clearServerErrors = serverErrors.clear;
-
-    useEffect(() => {
-        if (!open) return;
-        setDraft(draftOf(special));
-        setErrors({});
-        clearServerErrors();
-    }, [open, special, clearServerErrors]);
-
-    const groups = useMemo(() => {
-        const byMenu = new Map<string, { name: string; categories: CategoryOption[] }>();
-        for (const c of categories) {
-            if (!byMenu.has(c.menuId)) byMenu.set(c.menuId, { name: c.menuName, categories: [] });
-            byMenu.get(c.menuId)!.categories.push(c);
-        }
-        return [...byMenu.values()];
-    }, [categories]);
-
-    const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((d) => ({ ...d, [key]: value }));
-
-    function validate(): Record<string, string> {
+    const check = (draft: Draft) => {
         const e: Record<string, string> = {};
         if (!draft.categoryId) e.categoryId = "Choose a category.";
-        const raw = draft.percent.trim();
-        if (raw === "") e.discountPercent = "Enter the discount percentage.";
-        else if (!/^\d+$/.test(raw) || Number(raw) < 1 || Number(raw) > 90) e.discountPercent = PERCENT_MESSAGE;
-        return { ...e, ...scheduleErrors(draft.schedule) };
-    }
+        if (draft.percent.trim() === "") e.discountPercent = "Enter the discount percentage.";
+        else if (!valid(draft.percent)) e.discountPercent = "Use a whole number from 1 to 90.";
+        return e;
+    };
 
-    function payload(): CategorySpecialPayload {
-        const note = draft.note.trim();
-        const noteAm = draft.noteAm.trim();
-        if (!special) {
-            const p: CategorySpecialPayload = { categoryId: draft.categoryId, discountPercent: Number(draft.percent) };
-            if (note) p.note = note;
-            if (noteAm) p.noteAm = noteAm;
-            return { ...p, ...scheduleCreatePayload(draft.schedule) };
-        }
-        const was = draftOf(special);
+    const payload = (draft: Draft): CategorySpecialPayload => {
+        const note = draft.note.trim(), noteAm = draft.noteAm.trim();
+        if (!special) return { categoryId: draft.categoryId, discountPercent: Number(draft.percent), ...(note && { note }), ...(noteAm && { noteAm }), ...scheduleCreatePayload(draft.schedule) };
         const p: CategorySpecialPayload = {};
         if (draft.categoryId !== was.categoryId) p.categoryId = draft.categoryId;
         if (Number(draft.percent) !== Number(was.percent)) p.discountPercent = Number(draft.percent);
         if (note !== was.note) p.note = note;
         if (noteAm !== was.noteAm) p.noteAm = noteAm;
         return { ...p, ...scheduleChangePayload(draft.schedule, was.schedule) };
-    }
-
-    const save = async () => {
-        const e = validate();
-        setErrors(e);
-        if (Object.keys(e).length > 0) return;
-        setSaving(true);
-        try {
-            await onSave(payload());
-            onClose();
-        } catch (err) {
-            const s = draft.schedule;
-            serverErrors.apply(err, {
-                categoryId: draft.categoryId, discountPercent: draft.percent, note: draft.note.trim(), noteAm: draft.noteAm.trim(),
-                startsOn: s.startsOn, endsOn: s.endsOn, daysOfWeek: s.days, startTime: s.startTime, endTime: s.endTime,
-            }, "Couldn't save the category special");
-        } finally {
-            setSaving(false);
-        }
     };
 
-    const error = (field: string, value: unknown) => errors[field] || serverErrors.errorFor(field, value);
-    const Err = ({ field, value }: { field: string; value: unknown }) => {
-        const message = error(field, value);
-        return message ? <p className="mt-1 text-xs text-red-600">{message}</p> : null;
+    /** e.g. "20% off 4 dishes with a price, for example Tiramisu for ETB 120.00 instead of ETB 150.00." */
+    const effect = (draft: Draft) => {
+        const inside = dishes.filter((d) => d.categoryId === draft.categoryId && d.price > 0 && (d.status === "AVAILABLE" || d.status === "OUT_OF_STOCK"));
+        if (!valid(draft.percent) || !inside.length) return null;
+        const own = inside.filter((d) => ownSpecials.includes(d.id)).length;
+        const example = inside.find((d) => !ownSpecials.includes(d.id)), price = example && categoryPrice(example.price, Number(draft.percent));
+        return (
+            <div className="sp-sum"><Layers aria-hidden="true" /><p>
+                <b>{Number(draft.percent)}% off {many(inside.length, "dish", "dishes")}</b> with a price
+                {example && price != null && `, for example ${example.name} for ${formatPrice(price, currency)} instead of ${formatPrice(example.price, currency)}`}.
+                {own > 0 && ` ${many(own, "dish", "dishes")} ${own === 1 ? "has its" : "have their"} own special.`}
+            </p></div>
+        );
     };
 
     return (
-        <Modal open={open} onClose={onClose}>
-            <ModalHeader title={special ? "Edit category special" : "Add category special"} onClose={onClose} />
-            <div className="space-y-4">
-                <p className="rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-600">
-                    A percentage off every dish guests can see in the category. Dishes with their own special keep it.
-                </p>
-                <div>
-                    <label htmlFor="category-special-category" className="mb-1 block text-sm font-medium text-gray-700">Category</label>
-                    <select id="category-special-category" className={inputClass} value={draft.categoryId} onChange={(e) => set("categoryId", e.target.value)}>
-                        <option value="">Choose a category</option>
-                        {groups.map((g) => (
-                            <optgroup key={g.name} label={g.name}>
-                                {g.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                            </optgroup>
-                        ))}
-                    </select>
-                    <Err field="categoryId" value={draft.categoryId} />
-                </div>
-
-                <div>
-                    <label htmlFor="category-special-percent" className="mb-1 block text-sm font-medium text-gray-700">Discount (%)</label>
-                    <input id="category-special-percent" className={inputClass} inputMode="numeric" value={draft.percent} onChange={(e) => set("percent", e.target.value)} />
-                    <Err field="discountPercent" value={draft.percent} />
-                </div>
-
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <div>
-                        <label htmlFor="category-special-note" className="mb-1 block text-sm font-medium text-gray-700">Note (optional)</label>
-                        <input id="category-special-note" className={inputClass} maxLength={255} placeholder="e.g. Sweet hour" value={draft.note} onChange={(e) => set("note", e.target.value)} />
-                        <Err field="note" value={draft.note.trim()} />
+        <SpecialWindow {...frame} idPrefix="category-special" what="category" paused={special && !!special.paused} was={was} check={check}
+                       sent={(d) => ({ categoryId: d.categoryId, discountPercent: d.percent })} onSave={(d) => onSave(payload(d))}>
+            {(draft, set, errorFor) => (
+                <>
+                    <h3>Category and discount</h3>
+                    <Field id="category-special-category" label="Category" error={errorFor("categoryId", draft.categoryId)}>
+                        {(props) => (
+                            <select {...props} value={draft.categoryId} onChange={(e) => set("categoryId", e.target.value)}>
+                                <option value="">{frame.choices === "loading" ? "Loading categories…" : "Choose a category"}</option>
+                                {byMenu(options).map((m) => (
+                                    <optgroup key={m.id} label={m.name}>
+                                        {m.options.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                                    </optgroup>
+                                ))}
+                            </select>
+                        )}
+                    </Field>
+                    <div className="sp-two">
+                        <Field id="category-special-percent" label="Discount (%)" error={errorFor("discountPercent", draft.percent)}>
+                            {(props) => <input {...props} inputMode="numeric" value={draft.percent} onChange={(e) => set("percent", e.target.value)} />}
+                        </Field>
                     </div>
-                    <div>
-                        <label htmlFor="category-special-note-am" className="mb-1 block text-sm font-medium text-gray-700">Note in Amharic (optional)</label>
-                        <input id="category-special-note-am" lang="am" className={inputClass} maxLength={255} value={draft.noteAm} onChange={(e) => set("noteAm", e.target.value)} />
-                        <Err field="noteAm" value={draft.noteAm.trim()} />
-                    </div>
-                </div>
-
-                <ScheduleFields idPrefix="category-special" draft={draft.schedule} onChange={(schedule) => set("schedule", schedule)} errorFor={error} />
-
-                <div className="flex justify-end gap-3 pt-2">
-                    <Button variant="secondary" onClick={onClose} disabled={saving}>Cancel</Button>
-                    <Button onClick={save} isLoading={saving}>{special ? "Save category special" : "Add category special"}</Button>
-                </div>
-            </div>
-        </Modal>
+                    {effect(draft)}
+                    <p className="mf-help">A percentage off every dish guests can see in the category. Dishes with their own special keep it.</p>
+                </>
+            )}
+        </SpecialWindow>
     );
 }

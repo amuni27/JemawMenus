@@ -10,6 +10,7 @@ import { ToastProvider } from "../ui/ToastContext";
 const { default: SpecialDialog } = await import("./SpecialDialog.tsx");
 
 afterEach(() => cleanup());
+const NOW = { date: "2026-12-25", min: 1040 }; // Friday, 17:20
 
 const dishes = [
     { id: "i1", name: "Doro Wat", price: 420, menuId: "m1", menuName: "Lunch" },
@@ -17,13 +18,13 @@ const dishes = [
     { id: "i3", name: "Buna", price: 90, menuId: "m2", menuName: "Drinks" },
 ];
 
-function renderDialog(special?: Record<string, unknown>, onSave = vi.fn().mockResolvedValue(undefined)) {
-    render(<ToastProvider><SpecialDialog open onClose={() => {}} dishes={dishes} special={special as never} currency="ETB" onSave={onSave} /></ToastProvider>);
+function renderDialog(special?: Record<string, unknown>, onSave = vi.fn().mockResolvedValue(undefined), onClose: () => void = () => {}) {
+    render(<ToastProvider><SpecialDialog now={NOW} zone="Africa/Addis_Ababa" onClose={onClose} dishes={dishes} special={special as never} currency="ETB" onSave={onSave} /></ToastProvider>);
     return onSave;
 }
 
 const field = (label: string) => screen.getByLabelText(label) as HTMLInputElement;
-const save = () => fireEvent.click(screen.getByRole("button", { name: /save special|add special/i }));
+const save = () => fireEvent.click(screen.getByRole("button", { name: /save changes|add dish special/i }));
 
 describe("special dialog", () => {
     it("lists dishes grouped by menu with their regular price", () => {
@@ -41,8 +42,8 @@ describe("special dialog", () => {
         fireEvent.change(field("Note (optional)"), { target: { value: " Happy hour " } });
         fireEvent.click(screen.getByRole("checkbox", { name: "Fri" }));
         fireEvent.click(screen.getByRole("checkbox", { name: "Mon" }));
-        fireEvent.change(field("From"), { target: { value: "16:00" } });
-        fireEvent.change(field("Until"), { target: { value: "18:00" } });
+        fireEvent.change(field("From (optional)"), { target: { value: "16:00" } });
+        fireEvent.change(field("Until (optional)"), { target: { value: "18:00" } });
         save();
         await waitFor(() => expect(onSave).toHaveBeenCalled());
         expect(onSave.mock.calls[0][0]).toEqual({
@@ -54,10 +55,10 @@ describe("special dialog", () => {
         const onSave = renderDialog();
         fireEvent.change(screen.getByLabelText("Dish"), { target: { value: "i1" } });
         fireEvent.change(field("Special price (ETB)"), { target: { value: "420" } });
-        fireEvent.change(field("Start date (optional)"), { target: { value: "2026-11-10" } });
-        fireEvent.change(field("End date (optional)"), { target: { value: "2026-11-09" } });
-        fireEvent.change(field("From"), { target: { value: "18:00" } });
-        fireEvent.change(field("Until"), { target: { value: "16:00" } });
+        fireEvent.change(field("First day (optional)"), { target: { value: "2026-11-10" } });
+        fireEvent.change(field("Last day (optional)"), { target: { value: "2026-11-09" } });
+        fireEvent.change(field("From (optional)"), { target: { value: "18:00" } });
+        fireEvent.change(field("Until (optional)"), { target: { value: "16:00" } });
         save();
         expect(screen.getByText(/lower than the regular price/)).toBeTruthy();
         expect(screen.getByText("The end date can't be before the start date.")).toBeTruthy();
@@ -69,7 +70,7 @@ describe("special dialog", () => {
         const onSave = renderDialog();
         fireEvent.change(screen.getByLabelText("Dish"), { target: { value: "i3" } });
         fireEvent.change(field("Special price (ETB)"), { target: { value: "60" } });
-        fireEvent.change(field("From"), { target: { value: "16:00" } });
+        fireEvent.change(field("From (optional)"), { target: { value: "16:00" } });
         save();
         expect(screen.getByText("Add an end time too.")).toBeTruthy();
         expect(onSave).not.toHaveBeenCalled();
@@ -85,9 +86,9 @@ describe("special dialog", () => {
         expect(field("Note in Amharic (optional)").value).toBe("ደስታ ሰዓት");
         expect((screen.getByRole("checkbox", { name: "Mon" }) as HTMLInputElement).checked).toBe(true);
         fireEvent.change(field("Note (optional)"), { target: { value: "" } });
-        fireEvent.change(field("From"), { target: { value: "" } });
-        fireEvent.change(field("Until"), { target: { value: "" } });
-        fireEvent.change(field("End date (optional)"), { target: { value: "" } });
+        fireEvent.change(field("From (optional)"), { target: { value: "" } });
+        fireEvent.change(field("Until (optional)"), { target: { value: "" } });
+        fireEvent.change(field("Last day (optional)"), { target: { value: "" } });
         save();
         await waitFor(() => expect(onSave).toHaveBeenCalled());
         expect(onSave.mock.calls[0][0]).toEqual({ note: "", clearTimeWindow: true, clearEndsOn: true });
@@ -101,5 +102,44 @@ describe("special dialog", () => {
         fireEvent.change(field("Special price (ETB)"), { target: { value: "200" } });
         save();
         expect(await screen.findByText("This dish already has a special.")).toBeTruthy();
+    });
+
+    it("D7: Escape and a click beside the window keep what was entered; Cancel still closes", () => {
+        const onClose = vi.fn();
+        renderDialog(undefined, undefined, onClose);
+        fireEvent.change(field("Special price (ETB)"), { target: { value: "10" } });
+        fireEvent.keyDown(document, { key: "Escape" });
+        fireEvent.click(screen.getByRole("dialog").parentElement!.parentElement!);
+        expect(onClose).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+        expect(onClose).toHaveBeenCalledTimes(1);
+        cleanup();
+        renderDialog(undefined, undefined, onClose);
+        fireEvent.keyDown(document, { key: "Escape" }); // nothing entered
+        expect(onClose).toHaveBeenCalledTimes(2);
+    });
+
+    it("D4: warns about a schedule that never runs, and still saves it", async () => {
+        const onSave = renderDialog();
+        fireEvent.change(screen.getByLabelText("Dish"), { target: { value: "i1" } });
+        fireEvent.change(field("Special price (ETB)"), { target: { value: "10" } });
+        fireEvent.click(screen.getByRole("checkbox", { name: "Fri" }));
+        fireEvent.change(field("First day (optional)"), { target: { value: "2026-12-28" } });
+        fireEvent.change(field("Last day (optional)"), { target: { value: "2026-12-29" } });
+        expect(screen.getByText("This special would never run")).toBeTruthy();
+        expect(screen.getByText(/There is no Friday between Dec 28 and Dec 29\./)).toBeTruthy();
+        save();
+        await waitFor(() => expect(onSave).toHaveBeenCalled());
+    });
+
+    it("keeps the entries and says so when saving failed", async () => {
+        renderDialog(undefined, vi.fn().mockRejectedValue({ code: "ERR_NETWORK" }));
+        fireEvent.change(screen.getByLabelText("Dish"), { target: { value: "i1" } });
+        fireEvent.change(field("Special price (ETB)"), { target: { value: "10" } });
+        save();
+        const alert = await screen.findByRole("alert");
+        expect(alert.textContent).toContain("Could not reach the server.");
+        await waitFor(() => expect(document.activeElement).toBe(alert));
+        expect(field("Special price (ETB)").value).toBe("10");
     });
 });

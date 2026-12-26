@@ -9,10 +9,11 @@ import planApi, { type OwnerPlanView, type OwnerRenewal } from "../../api/planAp
 import { useAuth } from "../../app/context/AuthContext";
 import MenuStatusBadge from "../../components/menu/MenuStatusBadge";
 import PlanCard from "../../components/plan/PlanCard";
+import { checkMenu } from "../../components/dashboard/checkMenu";
 import SoldOutDishes, { type SoldOut } from "../../components/dashboard/SoldOutDishes";
 import ViewsPart from "../../components/dashboard/ViewsPart";
 import { Bones, Box, Failed, Sr } from "../../components/dashboard/parts";
-import { dishes, many, specialAlerts, specialTime, viewStats, visible, type Alert, type CheckedMenu, type Dish, type ViewStats } from "../../components/dashboard/dashboardData";
+import { dishes, many, specialAlerts, specialTime, viewStats, visible, type Alert, type CheckedMenu, type ViewStats } from "../../components/dashboard/dashboardData";
 import type { Known } from "../../components/dashboard/dishChange";
 import { useNow } from "../../hooks/useNow";
 import type { CategorySpecial, Special } from "../../types/special";
@@ -32,17 +33,6 @@ type Specials = { dish: Special[]; category: CategorySpecial[] };
 type Part<T> = T | "loading" | "failed";
 const ready = <T,>(part: Part<T>): part is T => part !== "loading" && part !== "failed";
 const listOf = <T,>(res: { data?: unknown }) => (Array.isArray(res.data) ? res.data : []) as T[];
-
-/** The menu as guests see it. The owner preview uses the guest menu's own rule and doesn't count as a view. */
-async function check(menuId: string): Promise<Checks[string]> {
-    try {
-        const { data } = await menuApi.previewMenu(menuId) as { data: { menus?: { categories?: { id: string; items?: Dish[] }[] }[] } };
-        const categories = data.menus?.[0]?.categories ?? [];
-        return { dishes: categories.flatMap((c) => (c.items ?? []).map(({ id, name, status }) => ({ id, name, status }))), categories: categories.map((c) => c.id) };
-    } catch {
-        return { dishes: null };
-    }
-}
 
 const SHOWN_ALERTS = 3;
 const SHOWN = 5;
@@ -69,7 +59,7 @@ export default function Dashboard() {
             // Without a live menu guests see nothing; the first steps then need to know whether there are dishes to publish
             const live = own.filter((m) => menuStatus(m) === "Live");
             const asked = live.length || own.some((m) => menuStatus(m) === "Private") ? live : own;
-            const answers = await Promise.all(asked.map(async (m) => [m.id, await check(m.id)] as const));
+            const answers = await Promise.all(asked.map(async (m) => [m.id, await checkMenu(m.id)] as const));
             if (!alive) return;
             setChecks(Object.fromEntries(answers));
             setStock({});
@@ -106,7 +96,7 @@ export default function Dashboard() {
     };
     const recheck = async (menuId: string) => {
         heading.current?.focus();
-        const answer = await check(menuId);
+        const answer = await checkMenu(menuId);
         setChecks((c) => ({ ...c, [menuId]: answer }));
     };
     const onKnown = useCallback((id: string, status: Known) => setStock((s) => ({ ...s, [id]: status })), []);

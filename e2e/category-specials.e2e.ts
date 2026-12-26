@@ -23,7 +23,7 @@ async function specialsPage(page: Page) {
 }
 
 const cards = (page: Page) => page.getByRole("list", { name: "Specials" }).getByRole("listitem");
-const categoryCard = (page: Page) => cards(page).filter({ hasText: "Category special" });
+const categoryCard = (page: Page) => cards(page).filter({ hasText: "Whole category" });
 const dishCard = (page: Page) => cards(page).filter({ hasText: TIBS });
 const dialog = (page: Page) => page.locator("div.fixed.inset-0 > div");
 const mainsSection = (page: Page) => page.getByRole("main").locator("section").filter({ has: page.getByRole("heading", { level: 2, name: CATEGORY }) });
@@ -34,19 +34,19 @@ test.describe.serial("J15 category specials", () => {
         const page = await context.newPage();
         await specialsPage(page);
 
-        await page.getByRole("button", { name: "Add category special" }).click();
+        await page.getByRole("button", { name: "Add category special", exact: true }).click();
         await expect(dialog(page)).toContainText("Dishes with their own special keep it.");
-        await dialog(page).getByLabel("Category").selectOption({ label: CATEGORY });
+        await dialog(page).getByLabel("Category", { exact: true }).selectOption({ label: CATEGORY });
         await dialog(page).getByLabel("Discount (%)").fill("20");
         await dialog(page).getByLabel("Note (optional)").fill("Lunch deal");
         await dialog(page).getByRole("button", { name: "Add category special" }).click();
         await expect(categoryCard(page)).toContainText("20% off");
         await expect(categoryCard(page)).toContainText("Active now");
 
-        await page.getByRole("button", { name: "Add special", exact: true }).click();
-        await dialog(page).getByLabel("Dish").selectOption({ label: `${TIBS} · ETB 380.00` });
+        await page.getByRole("button", { name: "Add dish special", exact: true }).click();
+        await dialog(page).getByLabel("Dish", { exact: true }).selectOption({ label: `${TIBS} · ETB 380.00` });
         await dialog(page).getByLabel("Special price (ETB)").fill("300");
-        await dialog(page).getByRole("button", { name: "Add special" }).click();
+        await dialog(page).getByRole("button", { name: "Add dish special" }).click();
         await expect(dishCard(page)).toContainText("ETB 300.00");
         await context.close();
     });
@@ -94,6 +94,7 @@ test.describe.serial("J15 category specials", () => {
 
         // clean up for other journeys
         for (const card of [categoryCard(page), dishCard(page)]) {
+            await card.getByRole("button", { name: /^Actions for/ }).click();
             await card.getByRole("button", { name: "Delete" }).click();
             await page.getByRole("button", { name: "Delete special" }).click();
             await expect(card).toHaveCount(0);

@@ -15,15 +15,19 @@ type Props = {
   onSave: () => void;
   onClose: () => void;
   /** A failure that belongs to no single field */
-  error?: string;
+  error?: ReactNode;
   /** Raised after every refused or failed save: the first wrong field, or else the failure, gets the focus */
   attempt: number;
   wide?: boolean;
+  /** Something was entered: Escape and a click beside the window don't close it (AGF-S2-61) */
+  keep?: boolean;
   children: ReactNode;
 };
 
-/** AGF-S2-58: the frame of the Account & Settings windows. Title and buttons stay in view; only the middle scrolls. */
-export default function SettingsWindow({ title, action, busy = "", disabled, onSave, onClose, error, attempt, wide, children }: Props) {
+const stay = () => {};
+
+/** AGF-S2-58: the frame of the Account & Settings windows, and of the Specials windows (AGF-S2-61). Title and buttons stay in view; only the middle scrolls. */
+export default function SettingsWindow({ title, action, busy = "", disabled, onSave, onClose, error, attempt, wide, keep, children }: Props) {
   const id = useId();
   const dialog = useRef<HTMLDivElement>(null);
   useDialogFocus(dialog, !!busy);
@@ -38,7 +42,7 @@ export default function SettingsWindow({ title, action, busy = "", disabled, onS
   };
 
   return (
-    <Modal open onClose={close} className={wide ? "st-modal st-wide" : "st-modal"}>
+    <Modal open onClose={keep ? stay : close} className={wide ? "st-modal st-wide" : "st-modal"}>
       <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1} className="st-window">
         <header>
           <h2 id={id}>{title}</h2>
