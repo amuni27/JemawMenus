@@ -37,15 +37,15 @@ const isOpen = () => menuButton().getAttribute("aria-expanded") === "true";
 const page = () => screen.getByRole("main", { hidden: true });
 
 describe("Super Admin frame", () => {
-    it("groups the ten links by topic and marks the current page", async () => {
+    it("groups the eleven links by topic and marks the current page", async () => {
         await renderPortal();
         const nav = screen.getByRole("navigation", { name: "Super Admin" });
         const links = (within_: HTMLElement) => within(within_).getAllByRole("link").map((a) => [a.textContent, a.getAttribute("href")]);
         expect(links(within(nav).getByRole("list", { name: "Restaurants" }))).toEqual([["Subscriptions", "/super-admin/subscriptions"], ["Plan requests", "/super-admin/plan-requests"]]);
         expect(links(within(nav).getByRole("list", { name: "Revenue" }))).toEqual([["Monetization", "/super-admin/monetization"], ["Prices", "/super-admin/prices"], ["Exceptions", "/super-admin/exceptions"]]);
         expect(links(within(nav).getByRole("list", { name: "Advertising" }))).toEqual([["Agafari ads", "/super-admin/ads"], ["Restaurant ads", "/super-admin/restaurant-ads"]]);
-        expect(links(within(nav).getByRole("list", { name: "Control" }))).toEqual([["Publishing gate", "/super-admin/publishing-gate"], ["Audit log", "/super-admin/audit"]]);
-        expect(within(nav).getAllByRole("link")).toHaveLength(10);
+        expect(links(within(nav).getByRole("list", { name: "Control" }))).toEqual([["Publishing gate", "/super-admin/publishing-gate"], ["Menu colors", "/super-admin/menu-colors"], ["Audit log", "/super-admin/audit"]]);
+        expect(within(nav).getAllByRole("link")).toHaveLength(11);
         expect(nav.querySelectorAll("[aria-current=page]")).toHaveLength(1);
         expect(nav.querySelector("[aria-current=page]")!.textContent).toBe("Overview");
     });

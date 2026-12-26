@@ -381,3 +381,6 @@
 .sa-flags { display: flex; flex-wrap: wrap; gap: 4px; }
 .sa-card .sa-facts-2 { margin-top: 8px; }
 @media (min-width: 768px) { .sa-facts-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; } }
+
+/* AGF-S2-62: menu colors */
+.sa-card .sa-gap { margin: 12px 0; }
