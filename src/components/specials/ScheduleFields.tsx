@@ -1,72 +1,66 @@
+import { CalendarDays, TriangleAlert } from "lucide-react";
 import { WEEK_DAYS } from "../../types/special";
-import type { ScheduleDraft } from "../../utils/specialSchedule";
+import { scheduleErrors, type ScheduleDraft } from "../../utils/specialSchedule";
+import { neverReason, phase, repeatText, scheduleOf, shortDay, spanText, whenText, zoneName, type Moment } from "./specialsData";
+import Field, { FieldError } from "./Field";
 
-// AGF-S2-36: the "When (restaurant time)" controls shared by dish and category special dialogs (moved unchanged from
-// the S2-25 dish dialog).
-
-const DAY_LABELS: Record<string, string> = {
-    MONDAY: "Mon", TUESDAY: "Tue", WEDNESDAY: "Wed", THURSDAY: "Thu", FRIDAY: "Fri", SATURDAY: "Sat", SUNDAY: "Sun",
-};
-
-const inputClass = "w-full rounded-xl border border-gray-200 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand";
+// AGF-S2-36: the schedule controls shared by the dish and category special windows. AGF-S2-61: in the approved design, with
+// the entries repeated in words and a warning when the special could never run (D4). Saving stays possible.
 
 type Props = {
     idPrefix: string;
     draft: ScheduleDraft;
     onChange: (next: ScheduleDraft) => void;
     errorFor: (field: string, value: unknown) => string | undefined;
+    now: Moment;
+    zone?: string | null;
+    /** Undefined for a new special */
+    paused?: boolean;
 };
 
-export default function ScheduleFields({ idPrefix, draft, onChange, errorFor }: Props) {
+export default function ScheduleFields({ idPrefix, draft, onChange, errorFor, now, zone, paused }: Props) {
     const set = <K extends keyof ScheduleDraft>(key: K, value: ScheduleDraft[K]) => onChange({ ...draft, [key]: value });
     const toggleDay = (day: string) => set("days", draft.days.includes(day) ? draft.days.filter((d) => d !== day) : [...draft.days, day]);
-    const err = (field: string, value: unknown) => {
-        const message = errorFor(field, value);
-        return message ? <p className="mt-1 text-xs text-red-600">{message}</p> : null;
-    };
+    const input = (key: "startTime" | "endTime" | "startsOn" | "endsOn", id: string, label: string) => (
+        <Field id={`${idPrefix}-${id}`} label={label} optional error={errorFor(key, draft[key])}>
+            {(props) => <input {...props} type={key.endsWith("Time") ? "time" : "date"} value={draft[key]} onChange={(e) => set(key, e.target.value)} />}
+        </Field>
+    );
+    const daysError = errorFor("daysOfWeek", draft.days);
+
+    const plan = scheduleOf(draft), valid = Object.keys(scheduleErrors(draft)).length === 0;
+    const never = valid ? neverReason(plan, now) : null;
+    const state = phase(plan, now);
+    const next = !paused && (state === "ACTIVE" ? !!(draft.endTime || draft.endsOn || draft.days.length) : state === "SCHEDULED") ? whenText(plan, state, now) : "";
 
     return (
-        <fieldset className="space-y-3 rounded-xl border border-gray-200 p-4">
-            <legend className="px-1 text-sm font-medium text-gray-700">When (restaurant time)</legend>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                    <label htmlFor={`${idPrefix}-starts`} className="mb-1 block text-xs font-medium text-gray-600">Start date (optional)</label>
-                    <input id={`${idPrefix}-starts`} type="date" className={inputClass} value={draft.startsOn} onChange={(e) => set("startsOn", e.target.value)} />
-                    {err("startsOn", draft.startsOn)}
-                </div>
-                <div>
-                    <label htmlFor={`${idPrefix}-ends`} className="mb-1 block text-xs font-medium text-gray-600">End date (optional)</label>
-                    <input id={`${idPrefix}-ends`} type="date" className={inputClass} value={draft.endsOn} onChange={(e) => set("endsOn", e.target.value)} />
-                    {err("endsOn", draft.endsOn)}
-                </div>
-            </div>
-
-            <div>
-                <p className="mb-1 text-xs font-medium text-gray-600">Days (none ticked = every day)</p>
-                <div className="flex flex-wrap gap-2">
+        <>
+            <h3>When</h3>
+            <p className="mf-help sp-first">Your restaurant's time ({zoneName(zone)}). Leave everything empty to run it all day, every day.</p>
+            <fieldset className="mf-field" aria-describedby={`${idPrefix}-days-help${daysError ? ` ${idPrefix}-days-error` : ""}`}>
+                <legend>Days</legend>
+                <div className="sp-days">
                     {WEEK_DAYS.map((day) => (
-                        <label key={day} className="inline-flex items-center gap-1 rounded-full border border-gray-200 px-2.5 py-1 text-xs">
-                            <input type="checkbox" checked={draft.days.includes(day)} onChange={() => toggleDay(day)} />
-                            {DAY_LABELS[day]}
-                        </label>
+                        <label key={day}><input type="checkbox" checked={draft.days.includes(day)} onChange={() => toggleDay(day)} /><span>{shortDay(day)}</span></label>
                     ))}
                 </div>
-                {err("daysOfWeek", draft.days)}
+                <p id={`${idPrefix}-days-help`} className="mf-help">None selected means every day.</p>
+                <FieldError id={`${idPrefix}-days-error`} message={daysError} />
+            </fieldset>
+            <div className="sp-four">
+                {input("startTime", "from", "From")}
+                {input("endTime", "until", "Until")}
+                {input("startsOn", "starts", "First day")}
+                {input("endsOn", "ends", "Last day")}
             </div>
-
-            <div className="grid grid-cols-2 gap-3">
-                <div>
-                    <label htmlFor={`${idPrefix}-from`} className="mb-1 block text-xs font-medium text-gray-600">From</label>
-                    <input id={`${idPrefix}-from`} type="time" className={inputClass} value={draft.startTime} onChange={(e) => set("startTime", e.target.value)} />
-                    {err("startTime", draft.startTime)}
-                </div>
-                <div>
-                    <label htmlFor={`${idPrefix}-until`} className="mb-1 block text-xs font-medium text-gray-600">Until</label>
-                    <input id={`${idPrefix}-until`} type="time" className={inputClass} value={draft.endTime} onChange={(e) => set("endTime", e.target.value)} />
-                    {err("endTime", draft.endTime)}
-                </div>
+            <p className="mf-help">The hours apply to each day and can't run past midnight.</p>
+            <div role="status">
+                {never ? (
+                    <div className="sp-note"><TriangleAlert aria-hidden="true" /><div><b>{paused === undefined ? "This special would never run" : "This special has no run left"}</b>{never} Change the days or the dates.</div></div>
+                ) : valid && (
+                    <div className="sp-sum"><CalendarDays aria-hidden="true" /><p><b>{repeatText(plan)}</b><br />{spanText(plan, now)}{next && `. ${next}`}</p></div>
+                )}
             </div>
-            <p className="text-xs text-gray-500">Leave the times empty for all day. A time window can't run past midnight.</p>
-        </fieldset>
+        </>
     );
 }

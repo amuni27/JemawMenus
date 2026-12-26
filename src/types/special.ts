@@ -50,6 +50,8 @@ export interface DishOption {
     price: number;
     menuId: string;
     menuName: string;
+    categoryId?: string;
+    status?: string;
 }
 
 // ---- AGF-S2-36: category specials (a percentage off every eligible dish in one category) ----------------------

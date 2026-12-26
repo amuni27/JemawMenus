@@ -26,12 +26,12 @@ test.describe.serial("J14 specials", () => {
         const context = await browser.newContext({ storageState: AUTH_FILE });
         const page = await context.newPage();
         await specialsPage(page);
-        await page.getByRole("button", { name: "Add special" }).click();
+        await page.getByRole("button", { name: "Add dish special", exact: true }).click();
         const dialog = page.locator("div.fixed.inset-0 > div");
-        await dialog.getByLabel("Dish").selectOption({ label: `${DISH} · ETB 380.00` });
+        await dialog.getByLabel("Dish", { exact: true }).selectOption({ label: `${DISH} · ETB 380.00` });
         await dialog.getByLabel("Special price (ETB)").fill("300");
         await dialog.getByLabel("Note (optional)").fill("Grill night");
-        await dialog.getByRole("button", { name: "Add special" }).click();
+        await dialog.getByRole("button", { name: "Add dish special" }).click();
         await expect(specialCard(page)).toContainText("Active now");
         await expect(specialCard(page)).toContainText("ETB 300.00");
         await context.close();
@@ -72,6 +72,7 @@ test.describe.serial("J14 specials", () => {
         await guest.context().close();
 
         // clean up for other journeys
+        await specialCard(page).getByRole("button", { name: /^Actions for/ }).click();
         await specialCard(page).getByRole("button", { name: "Delete" }).click();
         await page.getByRole("button", { name: "Delete special" }).click();
         await expect(page.getByText(/No specials yet/)).toBeVisible();

@@ -54,7 +54,7 @@ export function niceScale(max: number): number[] {
 }
 
 // ---- menus as guests see them ----
-export type Dish = { id: string; name: string; status: Known };
+export type Dish = { id: string; name: string; status: Known; categoryId?: string };
 export type CheckedMenu = {
     id: string; name: string; status: MenuStatus;
     /** Dishes guests can see (the server's own rule); null: couldn't be checked; undefined: not asked, guests don't see this menu */
