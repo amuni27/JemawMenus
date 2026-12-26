@@ -5,7 +5,7 @@ import { settledAxe } from "./support/axe";
 // alone only in a short window; below 1024 px it is a menu; nothing in the frame makes the page scroll sideways.
 
 const PAGES = [["Overview", ""], ["Subscriptions", "/subscriptions"], ["Plan requests", "/plan-requests"], ["Monetization", "/monetization"], ["Prices", "/prices"],
-    ["Exceptions", "/exceptions"], ["Agafari ads", "/ads"], ["Restaurant ads", "/restaurant-ads"], ["Publishing gate", "/publishing-gate"], ["Audit log", "/audit"]];
+    ["Exceptions", "/exceptions"], ["Agafari ads", "/ads"], ["Restaurant ads", "/restaurant-ads"], ["Publishing gate", "/publishing-gate"], ["Menu colors", "/menu-colors"], ["Audit log", "/audit"]];
 const RULES = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
 const sidebar = (page: Page) => page.locator("aside");

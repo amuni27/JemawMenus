@@ -20,6 +20,8 @@ export type MonetizationConfig = {
   configured: boolean; version?: number; setting?: MonetizationSetting; models?: MonetizationModel[];
   effectiveFrom?: string; changedAt?: string; changedBy?: string;
 };
+/** AGF-S2-62: owners and guests have menu colors only while both released (server setting) and enabled (this switch) are true */
+export type MenuColorsState = { released: boolean; enabled: boolean; rowVersion?: number; changedAt?: string; changedBy?: string; restaurantsWithColors: number };
 export type MonetizationConfigChange = { setting: MonetizationSetting; models: MonetizationModel[]; expectedVersion: number };
 export type MonetizationHistoryPage = { items: MonetizationConfig[]; page: number; size: number; total: number };
 
@@ -158,6 +160,8 @@ export const adminApi = {
   signOffPublishGate: (market: PublishGateMarket, fingerprint: string) =>
     adminClient.post<PublishGateSignOffResult>('/admin/publish-gate/dry-run/sign-off', { market, fingerprint }),
   auditEvents: (page: number, size: number) => adminClient.get<AdminAuditPage>('/admin/audit-events', { params: { page, size } }),
+  menuColors: () => adminClient.get<MenuColorsState>('/admin/menu-colors'),
+  turnMenuColors: (enabled: boolean, rowVersion: number | null) => adminClient.put<MenuColorsState>('/admin/menu-colors', { enabled, rowVersion }),
   monetizationConfig: () => adminClient.get<MonetizationConfig>('/admin/monetization-config'),
   saveMonetizationConfig: (change: MonetizationConfigChange) => adminClient.put<MonetizationConfig>('/admin/monetization-config', change),
   monetizationHistory: (page: number, size: number) =>

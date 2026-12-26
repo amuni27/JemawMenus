@@ -41,6 +41,7 @@ const CheckoutCancelled = lazy(() => import("../pages/billing/CheckoutCancelled.
 const SuperAdminPrices = lazy(() => import("../pages/superadmin/SuperAdminPrices.tsx")); // AGF SA-P1
 const SuperAdminExceptions = lazy(() => import("../pages/superadmin/SuperAdminExceptions.tsx")); // AGF EX-F
 const SuperAdminExceptionDetail = lazy(() => import("../pages/superadmin/SuperAdminExceptionDetail.tsx")); // AGF EX-F
+const SuperAdminMenuColors = lazy(() => import("../pages/superadmin/SuperAdminMenuColors.tsx")); // AGF-S2-62
 const SuperAdminPublishingGate = lazy(() => import("../pages/superadmin/SuperAdminPublishingGate.tsx")); // AGF FE-4
 
 // The app's route table, in its own module so route tests can use it (AGF-S2-29)
@@ -107,6 +108,7 @@ export const routes: RouteObject[] = [
                     {path: 'ads', element: <SuperAdminAds/>},
                     {path: 'restaurant-ads', element: <SuperAdminRestaurantAds/>}, // AGF E4-M8
                     {path: 'publishing-gate', element: <SuperAdminPublishingGate/>}, // AGF FE-4: dry run and sign-off (read only)
+                    {path: 'menu-colors', element: <SuperAdminMenuColors/>}, // AGF-S2-62
                     {path: 'audit', element: <SuperAdminAuditLog/>},
                 ],
             },

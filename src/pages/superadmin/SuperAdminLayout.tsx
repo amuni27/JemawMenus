@@ -14,7 +14,7 @@ const GROUPS = [
   { name: 'Restaurants', links: [['subscriptions', 'Subscriptions'], ['plan-requests', 'Plan requests']] },
   { name: 'Revenue', links: [['monetization', 'Monetization'], ['prices', 'Prices'], ['exceptions', 'Exceptions']] },
   { name: 'Advertising', links: [['ads', 'Agafari ads'], ['restaurant-ads', 'Restaurant ads']] },
-  { name: 'Control', links: [['publishing-gate', 'Publishing gate'], ['audit', 'Audit log']] },
+  { name: 'Control', links: [['publishing-gate', 'Publishing gate'], ['menu-colors', 'Menu colors'], ['audit', 'Audit log']] },
 ];
 
 export default function SuperAdminLayout() {

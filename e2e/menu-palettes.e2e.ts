@@ -3,8 +3,8 @@ import { BUSINESS_ID, OWNER_EMAIL, guestMenuPath, guestPage, headerColors, owner
 import { settledAxe } from "./support/axe";
 
 // AGF-S2-41 J41: an owner tries, publishes and restores menu palettes, and every palette is checked for guests at five
-// widths. Runs in the ads project's demo backend (8082), the only one with menu palettes on; J42 covers "off". Real
-// backend, no stubs. The specials are deleted and Agafari Classic is restored at the end.
+// widths. Runs in the ads project's demo backend (8082), the only one that releases menu palettes; J42 covers "not released".
+// AGF-S2-62 J59: there the Super Admin turns them on, off and on again first. Real backend, no stubs. The specials are deleted and Agafari Classic is restored at the end.
 
 const WIDTHS = [320, 375, 390, 768, 1024, 1440];
 const DISH = "Doro Wat"; // a seeded Chef's Pick with an allergen, on special here
@@ -29,6 +29,22 @@ async function publish(request: APIRequestContext, palette: string) {
     const headers = await ownerHeaders(request);
     const { rowVersion } = await (await request.get(settingPath, { headers })).json();
     expect((await request.put(settingPath, { headers, data: { palette, rowVersion } })).status(), `publish ${palette}`).toBe(200);
+}
+
+/** The Super Admin's switch. One sign-in for the whole file, because sign-ins are limited. */
+const switchPath = "/api/admin/menu-colors";
+let adminToken = "";
+async function turnColors(request: APIRequestContext, enabled: boolean) {
+    if (!adminToken) {
+        const email = process.env.E2E_ADMIN_EMAIL, password = process.env.E2E_ADMIN_PASSWORD;
+        if (!email || !password) throw new Error("E2E_ADMIN_EMAIL / E2E_ADMIN_PASSWORD are not set (playwright.config.ts generates them)");
+        const login = await request.post("/api/admin/auth/login", { data: { email, password } });
+        expect(login.status()).toBe(200);
+        adminToken = (await login.json()).token as string;
+    }
+    const headers = { Authorization: `Bearer ${adminToken}` };
+    const { rowVersion } = await (await request.get(switchPath, { headers })).json();
+    expect((await request.put(switchPath, { headers, data: { enabled, rowVersion } })).status(), `menu colors ${enabled}`).toBe(200);
 }
 
 type Named = { id?: string; name?: string; price?: number; items?: unknown };
@@ -85,10 +101,71 @@ test.beforeAll(async ({ request }) => {
 test.afterAll(async ({ request }) => {
     const headers = await ownerHeaders(request);
     for (const path of created.splice(0)) expect((await request.delete(path, { headers })).ok(), `DELETE ${path}`).toBe(true);
+    await turnColors(request, true);
     await publish(request, "classic");
 });
 
+test.describe("J59 the Super Admin's menu colors switch", () => {
+    test("turning colors on, off and on again works at once, and the owner's choice is kept", async ({ page, browser, request }) => {
+        await turnColors(request, false);
+        const guest = await guestPage(browser);
+        const headers = await ownerHeaders(request);
+        const card = page.getByRole("region", { name: "For all restaurants" }), dialog = page.getByRole("dialog");
+        const turn = async (to: "on" | "off") => {
+            const button = card.getByRole("button", { name: /^Turn/ });
+            await button.focus();
+            await page.keyboard.press("Enter");
+            await expect(dialog).toHaveAttribute("aria-label", `Turn ${to} menu colors?`);
+            await dialog.getByRole("button", { name: `Turn ${to}` }).press("Enter");
+            await expect(page.getByRole("status")).toHaveText(`Menu colors are now ${to}.`);
+            await expect(button).toBeFocused();
+        };
+        await page.goto("/super-admin/login");
+        await page.evaluate((token) => localStorage.setItem("adminToken", token), adminToken);
+        await page.goto("/super-admin");
+        await page.getByRole("link", { name: "Menu colors" }).click();
+        await expect(card).toContainText("Off");
+        expect((await request.put(settingPath, { headers, data: { palette: "honey", rowVersion: null } })).status(), "refused while off").toBe(409);
+
+        await turn("on");
+        await publish(request, "honey");
+        await openMenu(guest);
+        await expectBackground(guest, selectedTab, PALETTES.honey.brand, "guests see the published colors");
+
+        await page.reload();
+        await expect(card).toContainText("Restaurants with their own colors1");
+        for (const width of [1440, 1024, 768, 390, 320]) {
+            await page.setViewportSize({ width, height: 900 });
+            expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${width}`).toBeLessThanOrEqual(0);
+            await expectAccessible(page, `switch at ${width}`);
+            await card.getByRole("button", { name: "Turn off" }).click();
+            await expect(dialog).toContainText("1 restaurant has its own colors. The choice is kept");
+            await expectAccessible(page, `confirmation at ${width}`);
+            await dialog.getByRole("button", { name: "Cancel" }).click();
+        }
+        await turn("off");
+        await guest.reload();
+        await expectBackground(guest, selectedTab, PALETTES.classic.brand, "all menus are Classic");
+        await expect(guest.locator("[data-menu-palette]")).toHaveCount(0);
+
+        await turnColors(request, true); // another admin, meanwhile
+        await turnColors(request, false);
+        await card.getByRole("button", { name: "Turn on" }).click();
+        await dialog.getByRole("button", { name: "Turn on" }).click();
+        await expect(page.getByRole("alert")).toHaveText("Another admin changed this setting. Menu colors are off. Check below and try again if needed.");
+        await turn("on");
+        await guest.reload();
+        await expectBackground(guest, selectedTab, PALETTES.honey.brand, "the choice is back");
+
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.getByRole("link", { name: "Audit log" }).click();
+        await expect(page.getByText("Menu colors changed").first()).toBeVisible();
+    });
+});
+
 test.describe("J41 menu palettes", () => {
+    test.beforeAll(({ request }) => turnColors(request, true));
+
     test("the owner tries a palette, publishes it for every menu, and restores Agafari Classic", async ({ page, browser, request }) => {
         const guest = await guestPage(browser);
         await guest.setViewportSize({ width: 375, height: 812 });
