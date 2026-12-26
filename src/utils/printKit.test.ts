@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { a5SheetHtml, escapeHtml, qrFileName, tableTentHtml } from "./printKit";
+import { a5SheetHtml, escapeHtml, qrFileName, tableTentHtml, withQuietZone } from "./printKit";
 
 // AGF-S2-20: QR print kit layouts (A5 sheet, table tent) built in-app from the on-screen QR SVG, with every
 // user-controlled value escaped, no external scripts, and safe download file names.
@@ -91,5 +91,34 @@ describe("safety", () => {
         expect(qrFileName("", "png")).toBe("menu-qr.png");
         expect(qrFileName("ኣቦል", "svg")).toBe("menu-qr.svg");
         expect(qrFileName("x".repeat(200), "png")).toBe("x".repeat(60) + "-qr.png");
+    });
+});
+
+// AGF-S2-60. That the tent really fits one sheet is measured in a browser (J57).
+describe("table tent on one sheet", () => {
+    it("gives both halves the same height and prints long names smaller, whole", () => {
+        const names = (name: string) => tableTentHtml({ ...input, name }).match(/class="name[^"]*"/g);
+        expect(names("x".repeat(60))).toEqual(Array(2).fill('class="name"'));
+        expect(names("x".repeat(61))).toEqual(Array(2).fill('class="name long"'));
+        expect(names("አ".repeat(121))).toEqual(Array(2).fill('class="name xlong"'));
+        expect(tableTentHtml({ ...input, name: "x".repeat(255) })).toContain(`>${"x".repeat(255)}<`);
+        expect(tableTentHtml(input)).toContain("flex: 1 1 0; min-height: 0;");
+    });
+
+    it("leaves the A5 sheet alone", () => {
+        const html = a5SheetHtml({ ...input, name: "x".repeat(200) });
+        expect(html).toContain('<div class="name">');
+        expect(html).toContain(".logo { max-width: 28mm; max-height: 28mm; object-fit: contain; }");
+        expect(html).not.toContain(".tent");
+    });
+});
+
+describe("white border of downloaded codes", () => {
+    it("adds four white modules on every side and keeps the code", () => {
+        expect(withQuietZone(QR)).toBe('<svg viewBox="-4 -4 29 29"><rect x="-4" y="-4" width="29" height="29" fill="#ffffff"/><path d="M0 0h1v1H0z"/></svg>');
+    });
+
+    it("refuses a drawing it doesn't understand instead of saving a file without a border", () => {
+        expect(() => withQuietZone("<svg><path/></svg>")).toThrow();
     });
 });

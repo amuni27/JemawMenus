@@ -1,0 +1,45 @@
+/* AGF-S2-60: the QR Code page. A separate file on purpose: shared Tailwind styles count toward the guest menu's download limit. */
+.os-page:has(> div > .qr-page) { min-width: 0; } /* a long restaurant name in the top bar would widen this page on phones */
+.qr-page > * + * { margin-top: 16px; } .qr-page :is(h2, h3) { color: #111827; } .qr-page b { font-weight: 600; color: #111827; } .qr-page h2:focus { outline: none; } /* only receives the focus when "Try again" disappears */
+.qr-page :is(a, button):focus-visible { outline: 2px solid #111827; outline-offset: 2px; }
+.qr-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.qr-head h2 { font-size: 24px; line-height: 32px; font-weight: 700; } .qr-head p { font-size: 14px; line-height: 20px; color: #4b5563; }
+.qr-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 8px 14px; border: 1px solid #d1d5db; border-radius: 8px; background: #fff; font-size: 14px; line-height: 20px; font-weight: 500; color: #111827; white-space: nowrap; } .qr-btn:hover { background: #f3f4f6; } .qr-btn svg { flex: none; width: 16px; height: 16px; }
+.qr-s { min-width: 0; padding: 20px 22px; border: 1px solid #e5e7eb; border-radius: 16px; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / .05); font-size: 14px; line-height: 20px; color: #4b5563; } .qr-s h3 { font-size: 16px; line-height: 24px; font-weight: 600; }
+.qr-two { display: grid; gap: 16px; align-items: start; } .qr-two > * { min-width: 0; } .qr-stack { display: grid; gap: 16px; }
+.qr-note { display: flex; align-items: center; gap: 12px; padding: 14px 22px; border: 1px solid #fde68a; border-radius: 16px; background: #fffbeb; font-size: 14px; line-height: 20px; color: #78350f; } .qr-note > svg { flex: none; width: 20px; height: 20px; color: #b45309; } .qr-note div { flex: 1; min-width: 0; } .qr-note b { display: block; }
+.qr-note.qr-red { border-color: #fecaca; background: #fef2f2; color: #7f1d1d; } .qr-note.qr-red > svg { color: #b91c1c; }
+.qr-bone { display: block; height: 340px; border-radius: 10px; background: #eceef1; }
+
+/* The code: black on white, always with a white margin of at least four modules */
+.qr-who { display: flex; align-items: center; gap: 12px; } .qr-who div { min-width: 0; overflow-wrap: anywhere; } .qr-who > :is(img, span) { flex: none; width: 44px; height: 44px; border-radius: 12px; object-fit: contain; } .qr-who > span { display: grid; place-items: center; background: #ffe4e9; color: #be123c; font-weight: 600; }
+.qr-code { width: 100%; max-width: 340px; margin: 16px auto; border: 1px solid #e5e7eb; border-radius: 16px; background: #fff; } .qr-code > div { margin: 11%; } .qr-code svg { display: block; width: 100%; height: auto; }
+.qr-address p { font-size: 13px; line-height: 18px; } .qr-url { display: block; color: #be123c; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; } .qr-url:hover { color: #9f1239; }
+.qr-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; } .qr-links .qr-btn { flex: 1 1 auto; }
+.qr-said > span { display: flex; align-items: flex-start; gap: 6px; margin-top: 12px; font-size: 13px; line-height: 18px; font-weight: 500; color: #047857; } .qr-said svg { flex: none; width: 14px; height: 14px; margin-top: 2px; } .qr-said.qr-bad > span { color: #92400e; }
+
+/* Actions: the whole card is the button */
+.qr-acts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 12px; } .qr-acts > li { display: flex; min-width: 0; }
+.qr-act { flex: 1; min-width: 0; display: flex; align-items: center; min-height: 64px; padding: 14px 16px; border: 1px solid #e5e7eb; border-radius: 14px; background: #fff; text-align: left; font-size: 14px; line-height: 20px; color: #4b5563; } .qr-act:hover { border-color: #9ca3af; background: #f9fafb; } .qr-act[aria-disabled] { background: #f9fafb; cursor: default; }
+.qr-row { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; } .qr-row > span:not(.qr-chip) { flex: 1; min-width: 0; } .qr-row b { display: block; font-size: 15px; } .qr-row small { display: block; font-size: 13px; line-height: 18px; } .qr-row > svg { flex: none; width: 18px; height: 18px; }
+.qr-chip { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: #fff1f2; color: #be123c; } .qr-chip svg { width: 20px; height: 20px; }
+.qr-spin { animation: qr-turn 1s linear infinite; } @keyframes qr-turn { to { rotate: 360deg; } } @media (prefers-reduced-motion: reduce) { .qr-spin { animation: none; } }
+.qr-see { flex-direction: column; align-items: stretch; padding: 0; overflow: hidden; } .qr-see .qr-row { gap: 12px; padding: 14px 16px; }
+
+/* Small pictures of the print pages: 1 --mm is one millimeter of the sheet, as in printKit.ts */
+.qr-stage { flex: none; display: grid; place-items: center; height: 196px; background: #f3f4f6; }
+.qr-sheet { display: block; container-type: inline-size; background: #fff; box-shadow: 0 1px 2px rgb(17 24 39 / .14), 0 8px 20px -8px rgb(17 24 39 / .25); } .qr-a5 { width: 118px; aspect-ratio: 148 / 210; } .qr-tent { position: relative; aspect-ratio: 297 / 105; }
+.qr-stand { position: relative; width: min(300px, 88%); padding-top: 5%; } .qr-stand::before { content: ""; position: absolute; inset: 0 3% 40%; background: #d6d9de; clip-path: polygon(2.5% 0, 97.5% 0, 100% 100%, 0 100%); }
+.qr-p { --mm: calc(100cqw / 148); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(4 * var(--mm)); height: 100%; overflow: hidden; font-family: Arial, Helvetica, sans-serif; line-height: 1.15; text-align: center; color: #111; } .qr-p > * { flex: none; }
+.qr-p b { max-width: calc(128 * var(--mm)); font-size: calc(7 * var(--mm)); font-weight: 700; color: #111; overflow-wrap: anywhere; } .qr-p i { font-style: normal; font-size: calc(4.6 * var(--mm)); color: #333; } .qr-p u { font-size: calc(2.8 * var(--mm)); color: #555; text-decoration: none; } .qr-p svg { width: calc(60 * var(--mm)); height: calc(60 * var(--mm)); margin: calc(5 * var(--mm)); } .qr-p img { max-width: calc(28 * var(--mm)); max-height: calc(28 * var(--mm)); object-fit: contain; }
+.qr-tent .qr-p { --mm: calc(100cqw / 297); gap: calc(2 * var(--mm)); } .qr-tent b { max-width: calc(250 * var(--mm)); } .qr-tent .long b { font-size: calc(4.2 * var(--mm)); } .qr-tent .xlong b { font-size: calc(2.8 * var(--mm)); } .qr-tent svg { width: calc(50 * var(--mm)); height: calc(50 * var(--mm)); margin: calc(4 * var(--mm)); } .qr-tent img { max-width: calc(60 * var(--mm)); max-height: calc(12 * var(--mm)); }
+
+.qr-tips ul { display: grid; gap: 8px 28px; margin-top: 8px; } .qr-tips li { position: relative; padding-left: 26px; } .qr-tips svg { position: absolute; left: 0; top: 2px; width: 16px; height: 16px; color: #047857; }
+
+@media (min-width: 600px) { .qr-acts, .qr-tips ul { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 768px) and (max-width: 939.98px) { .qr-files, .qr-tips ul { grid-template-columns: minmax(0, 1fr); } }
+@media (min-width: 1024px) { .qr-two { grid-template-columns: minmax(0, 408px) minmax(0, 1fr); } }
+@media (min-width: 1024px) and (max-width: 1199.98px) { .qr-two { grid-template-columns: minmax(0, 336px) minmax(0, 1fr); } .qr-files { grid-template-columns: minmax(0, 1fr); } .qr-see .qr-row > svg { display: none; } }
+@media (min-width: 640px) and (max-width: 767.98px) { .qr-card { display: grid; grid-template-columns: 280px minmax(0, 1fr); column-gap: 24px; align-items: center; } .qr-card .qr-code { grid-row: 1 / 4; margin: 0; } .qr-card .qr-who { align-self: end; margin-bottom: 8px; } .qr-card > div:last-child { align-self: start; } }
+@media (max-width: 767.98px) { .qr-page > * + * { margin-top: 12px; } .qr-two, .qr-stack { gap: 12px; } .qr-s { padding: 16px; } .qr-btn { min-height: 44px; } .qr-note { flex-wrap: wrap; align-items: flex-start; padding: 14px 16px; } .qr-note div { flex-basis: calc(100% - 40px); } .qr-note .qr-btn { margin-left: 32px; } }
+@media (max-width: 599.98px) { .qr-code { border: 0; } .qr-code > div { margin: 5%; } .qr-stage { height: 190px; } .qr-a5 { width: 114px; } } /* the white card around the code completes the margin */
